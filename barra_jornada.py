@@ -47,7 +47,7 @@ try:
 except ImportError:          # fuera de Windows (solo para pruebas)
     winreg = None
 
-VERSION = "2.1.0"
+VERSION = "2.1.1"
 NOMBRE_APP = "Barra de jornada"
 
 # --------------------------------------------------------------------------
@@ -158,12 +158,16 @@ AVISO_SEG_BASE = 4.0                # duración automática: base + por palabra
 AVISO_SEG_PALABRA = 0.3
 AVISO_SEG_MIN, AVISO_SEG_MAX = 5.0, 10.0
 
-# Cerrar una burbuja sacudiendo el ratón (zigzag horizontal)
-ZIGZAG_CAMBIOS = 3                  # cambios de sentido necesarios…
-ZIGZAG_VENTANA_S = 1.0              # …dentro de este tiempo
-ZIGZAG_MIN_PX = 40                  # recorrido mínimo de cada tramo
-ZIGZAG_HISTERESIS_PX = 8            # retroceso mínimo para contar un cambio de sentido
-ZIGZAG_MAX_VERTICAL = 0.6           # movimiento vertical tolerado respecto al horizontal
+# Cerrar una burbuja sacudiendo el ratón (zigzag horizontal corto y rápido)
+# Los píxeles son lógicos (a 100 %): se multiplican por el escalado del monitor.
+ZIGZAG_CAMBIOS = 2                  # cambios de sentido necesarios (→ ← →)…
+ZIGZAG_VENTANA_S = 0.6              # …dentro de este tiempo
+ZIGZAG_MIN_PX = 15                  # recorrido mínimo de cada tramo…
+ZIGZAG_TRAMO_S = 0.25               # …dentro de este tiempo antes de darse la vuelta…
+ZIGZAG_VELOCIDAD = 200              # …y a esta velocidad mínima (px lógicos por segundo)
+ZIGZAG_HISTERESIS_PX = 4            # retroceso mínimo para contar un cambio de sentido
+ZIGZAG_MAX_VERTICAL = 1.0           # movimiento vertical tolerado respecto al horizontal
+ZIGZAG_MUESTREO_S = 0.004           # lectura del cursor en un hilo aparte (~250 Hz)
 
 # Celebración final
 NUM_PARTICULAS = 45
@@ -1129,49 +1133,109 @@ class _VentanaFlotante:
 # --------------------------------------------------------------------------
 class DetectorZigzag:
     """
-    Detecta una sacudida horizontal rápida del ratón (→ ← → ←). Cuenta los
-    cambios de sentido con recorrido suficiente y poca componente vertical;
-    con ZIGZAG_CAMBIOS dentro de ZIGZAG_VENTANA_S, la sacudida es válida.
+    Detecta una sacudida horizontal corta y rápida del ratón (→ ← →).
+
+    Cada tramo (un sentido) es válido si, en los últimos ZIGZAG_TRAMO_S antes
+    de darse la vuelta, hay un trozo de al menos ZIGZAG_MIN_PX recorrido a
+    ZIGZAG_VELOCIDAD o más, con poca componente vertical. Solo cuenta esa
+    parte rápida: da igual que antes el ratón estuviera quieto o moviéndose
+    despacio. Con ZIGZAG_CAMBIOS cambios
+    de sentido válidos dentro de ZIGZAG_VENTANA_S, la sacudida es válida, y se
+    detecta en cuanto empieza el último tramo, sin esperar a que termine.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, escala: float = 1.0) -> None:
+        self.min_px = ZIGZAG_MIN_PX * escala
+        self.velocidad = ZIGZAG_VELOCIDAD * escala
+        self.histeresis = ZIGZAG_HISTERESIS_PX * escala
         self.sentido = 0
-        self.inicio_x = 0.0
-        self.extremo_x = 0.0
+        self.muestras: list[tuple[float, int, float]] = []   # (t, x, vertical acumulado)
+        self.i_extremo = 0
         self.vertical = 0.0
         self.ultimo: tuple[int, int] | None = None
         self.cambios: list[float] = []
 
+    def _tramo_valido(self) -> bool:
+        t_ext, x_ext, v_ext = self.muestras[self.i_extremo]
+        desde = t_ext - ZIGZAG_TRAMO_S
+        for t, x, v in self.muestras[: self.i_extremo]:
+            if t < desde:
+                continue
+            recorrido = abs(x_ext - x)
+            if (
+                recorrido >= self.min_px
+                and recorrido / max(t_ext - t, 1e-3) >= self.velocidad
+                and (v_ext - v) <= recorrido * ZIGZAG_MAX_VERTICAL
+            ):
+                return True
+        return False
+
     def alimentar(self, x: int, y: int, t: float) -> bool:
-        if self.ultimo is None:
-            self.ultimo = (x, y)
-            self.inicio_x = self.extremo_x = float(x)
-            return False
-        _, uy = self.ultimo
+        if self.ultimo is not None:
+            self.vertical += abs(y - self.ultimo[1])
         self.ultimo = (x, y)
-        self.vertical += abs(y - uy)
+        self.muestras.append((t, x, self.vertical))
 
         if self.sentido == 0:
-            if abs(x - self.inicio_x) >= ZIGZAG_HISTERESIS_PX:
-                self.sentido = 1 if x > self.inicio_x else -1
-                self.extremo_x = float(x)
+            # Sin sentido aún: la referencia es la muestra más antigua reciente.
+            while len(self.muestras) > 1 and t - self.muestras[0][0] > ZIGZAG_TRAMO_S:
+                self.muestras.pop(0)
+            x0 = self.muestras[0][1]
+            if abs(x - x0) >= self.histeresis:
+                self.sentido = 1 if x > x0 else -1
+                self.i_extremo = len(self.muestras) - 1
             return False
 
-        if (x - self.extremo_x) * self.sentido > 0:
-            self.extremo_x = float(x)                   # sigue en el mismo sentido
-        elif abs(x - self.extremo_x) >= ZIGZAG_HISTERESIS_PX:
-            recorrido = abs(self.extremo_x - self.inicio_x)
-            if recorrido >= ZIGZAG_MIN_PX and self.vertical <= recorrido * ZIGZAG_MAX_VERTICAL:
+        x_ext = self.muestras[self.i_extremo][1]
+        if (x - x_ext) * self.sentido >= 0:
+            self.i_extremo = len(self.muestras) - 1     # sigue en el mismo sentido (o quieto)
+        elif abs(x - x_ext) >= self.histeresis:
+            if self._tramo_valido():
                 self.cambios.append(t)
             else:
-                self.cambios.clear()                    # un vaivén flojo rompe la serie
-            self.inicio_x = self.extremo_x
-            self.extremo_x = float(x)
+                self.cambios.clear()                    # un tramo lento o corto rompe la serie
+            self.muestras = self.muestras[self.i_extremo:]
+            self.i_extremo = len(self.muestras) - 1
             self.sentido = -self.sentido
-            self.vertical = 0.0
+
+        # Solo hacen falta las muestras de la ventana rápida antes del extremo.
+        limite = self.muestras[self.i_extremo][0] - ZIGZAG_TRAMO_S - 0.05
+        recorte = 0
+        while recorte < self.i_extremo and self.muestras[recorte][0] < limite:
+            recorte += 1
+        if recorte:
+            del self.muestras[:recorte]
+            self.i_extremo -= recorte
 
         self.cambios = [c for c in self.cambios if t - c <= ZIGZAG_VENTANA_S]
         return len(self.cambios) >= ZIGZAG_CAMBIOS
+
+
+class LectorZigzag(threading.Thread):
+    """
+    Lee el cursor a ~250 Hz en un hilo aparte mientras la burbuja está abierta.
+    El bucle de Tk va a ~60 fps (y en Windows a veces menos): a ese ritmo, en
+    un zigzag rápido se perdían los extremos y los tramos parecían más cortos.
+    Cuando detecta la sacudida, solo marca `detectado`; la burbuja lo mira en
+    su siguiente fotograma, porque Tk no se puede tocar desde otro hilo.
+    """
+
+    def __init__(self, escala: float) -> None:
+        super().__init__(daemon=True)
+        self.detector = DetectorZigzag(escala)
+        self.detectado = threading.Event()
+        self.parar = threading.Event()
+
+    def run(self) -> None:
+        while not self.parar.is_set() and not self.detectado.is_set():
+            try:
+                x, y = _posicion_cursor()
+            except OSError:
+                return
+            if self.detector.alimentar(x, y, time.monotonic()):
+                self.detectado.set()
+                return
+            time.sleep(ZIGZAG_MUESTREO_S)
 
 
 class Burbuja(_VentanaFlotante):
@@ -1199,7 +1263,7 @@ class Burbuja(_VentanaFlotante):
         self._cerrando = False
         self._terminada = False
         self._tam_fuente: int | None = None
-        self.zigzag = DetectorZigzag()
+        self.zigzag: LectorZigzag | None = None
         self.punta_pantalla = (0, 0)
         self.geom: str | None = None
         t = TEMAS_UI[tema]
@@ -1231,6 +1295,8 @@ class Burbuja(_VentanaFlotante):
         self.cy: float | None = None        # borde superior del cuerpo en pantalla
         self._actualizar(tx, ty, primera=True)
         self.mostrar(self.geom, alpha=0.0)  # click-through: no se puede pulsar
+        self.zigzag = LectorZigzag(dpi_ventana(self.hwnd) / 96)
+        self.zigzag.start()
         self._ultimo_topmost = time.monotonic()
         self.fundido(0.0, 1.0, 120)
         self._bucle()
@@ -1303,9 +1369,9 @@ class Burbuja(_VentanaFlotante):
             tx, ty = self.objetivo()
             self._actualizar(tx, ty)
             ahora = time.monotonic()
-            cx, cy = _posicion_cursor()
-            if not self._cerrando and self.zigzag.alimentar(cx, cy, ahora):
+            if not self._cerrando and self.zigzag and self.zigzag.detectado.is_set():
                 self.cerrar(rapido=True)
+                return
             if ahora - self._ultimo_topmost > 0.5:
                 self._ultimo_topmost = ahora
                 _forzar_topmost(self.hwnd)
@@ -1315,12 +1381,14 @@ class Burbuja(_VentanaFlotante):
 
     # --------------------------------------------------------------- cierre
     def cerrar(self, rapido: bool = False) -> None:
-        """Se apaga con fundido al acabar su tiempo; con el zigzag, casi al instante."""
+        """Se apaga con fundido al acabar su tiempo; con el zigzag, al instante."""
         if self._cerrando:
             return
         self._cerrando = True
-        if self.existe():
-            self.fundido(1.0, 0.0, 100 if rapido else 350, self._terminar)
+        if self.zigzag:
+            self.zigzag.parar.set()
+        if self.existe() and not rapido:
+            self.fundido(1.0, 0.0, 350, self._terminar)
         else:
             self._terminar()
 
@@ -1328,6 +1396,8 @@ class Burbuja(_VentanaFlotante):
         if self._terminada:
             return
         self._terminada = True
+        if self.zigzag:
+            self.zigzag.parar.set()
         self.destruir()
         self.al_cerrar()
 

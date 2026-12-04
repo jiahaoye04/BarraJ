@@ -16,6 +16,26 @@ Las decisiones técnicas, en [`docs/NOTAS_TECNICAS.md`](docs/NOTAS_TECNICAS.md).
 
 ---
 
+## [2.1.1] — 2026-12-04 · «Al instante»
+
+[Notas de la versión completas →](docs/notas-de-version/2.1.1.md)
+
+### Cambiado
+
+- **Sacudida más corta**: basta con un zigzag → ← → corto (unos 15 px) y
+  rápido. Antes hacían falta cuatro tramos largos (→ ← → ←, 40 px cada uno).
+
+### Corregido
+
+- La sacudida **a veces no cerraba el aviso** o lo cerraba con retraso. El
+  cursor se leía al ritmo de la animación (~60 fps, a veces menos), y en un
+  zigzag rápido se perdían los extremos. Ahora se lee a ~250 Hz en segundo
+  plano.
+- Al detectar la sacudida, el aviso **desaparece al instante**, sin fundido.
+- Los umbrales de la sacudida se adaptan al escalado del monitor.
+
+---
+
 ## [2.1.0] — 2026-11-19 · «Que no se te escape»
 
 [Notas de la versión completas →](docs/notas-de-version/2.1.0.md)
@@ -191,6 +211,7 @@ Primera versión.
 - Tooltip con el tiempo restante.
 - Progreso del día guardado entre reinicios.
 
+[2.1.1]: https://github.com/jiahaoye04/BarraJ/releases/tag/v2.1.1
 [2.1.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v2.1.0
 [2.0.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v2.0.0
 [1.2.1]: https://github.com/jiahaoye04/BarraJ/commit/509f516
