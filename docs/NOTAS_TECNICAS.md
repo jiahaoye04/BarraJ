@@ -9,6 +9,72 @@ Las entradas van de la más nueva a la más antigua.
 
 ---
 
+## 2.1.1 · 2026-12-04 — «Al instante»
+
+Tras dos semanas de uso: la sacudida o cerraba tarde o no cerraba. Y en la
+práctica, cuando acaba de salir un aviso nadie hace un zigzag corto y rápido
+sin querer; si lo haces, es que lo quieres quitar. Así que el gesto pasa a
+ser mucho más permisivo y la respuesta, inmediata.
+
+### Por qué fallaba
+
+- El cursor se leía dentro del bucle de la burbuja, con `after(16)`. En
+  Windows, el temporizador de Tk va a saltos de ~15,6 ms y a veces se
+  retrasa, así que en la práctica eran 30-60 lecturas por segundo. En un
+  zigzag de 80 ms por tramo, eso son 2-5 muestras: los extremos se perdían,
+  el recorrido medido salía más corto que el real y el tramo no llegaba a
+  los 40 px.
+- Hacían falta 3 cambios de sentido (4 tramos) y un tramo flojo vaciaba la
+  serie. Con zigzags cortos, casi siempre había uno flojo.
+- Al detectarlo, la burbuja hacía un fundido de 100 ms.
+
+### Cómo queda
+
+- **`LectorZigzag`**: hilo que lee `GetCursorPos` cada 4 ms (~250 Hz) mientras
+  la burbuja está abierta. Desde 3.11, `time.sleep` en Windows usa un
+  temporizador de alta resolución, así que no hace falta `timeBeginPeriod`.
+  Al detectar la sacudida solo marca un `Event`; la burbuja lo consulta en
+  su fotograma (Tk no admite llamadas desde otro hilo). El hilo se para en
+  `cerrar()` y en `_terminar()`.
+- **Criterio nuevo de tramo**: un tramo es válido si, en los últimos 250 ms
+  antes de darse la vuelta, hay un trozo de ≥ 15 px recorrido a ≥ 200 px/s,
+  con movimiento vertical ≤ horizontal. Solo cuenta esa parte rápida, así que
+  da igual que antes el ratón estuviera quieto o yendo despacio. Antes se
+  medía el tramo entero, y empezar desde parado lo invalidaba.
+- **2 cambios de sentido** (→ ← →) en 0,6 s. El segundo se cuenta en cuanto
+  el tercer tramo retrocede 4 px, así que la detección llega a los ~170 ms de
+  empezar el gesto, sin esperar a que termine.
+- **Escalado**: los píxeles son lógicos y se multiplican por
+  `GetDpiForWindow(burbuja) / 96`. Con DPI por monitor, sin esto el gesto
+  sería más difícil en pantallas con escalado.
+- **Cierre**: con la sacudida, la burbuja se destruye directamente, sin
+  fundido.
+
+### Pruebas
+
+Trazos sintéticos muestreados a 250 Hz:
+
+| Caso | Resultado |
+|---|---|
+| Zigzag 25 px, 80 ms por tramo | Cierra (172 ms) |
+| Zigzag mínimo 16 px, 60 ms por tramo | Cierra (136 ms) |
+| Zigzag grande 80 px, 120 ms por tramo | Cierra |
+| Tras estar quieto, o tras un arrastre lento | Cierra |
+| Al 125 % | Cierra |
+| Temblor de ±1,5 px encima del gesto | Cierra |
+| Muestreo a 60 Hz (hilo lento) | Cierra |
+| Solo ida y vuelta (→ ←) | No cierra |
+| Zigzag lento (400 ms o 250 ms por tramo) | No cierra |
+| Micro-temblor de 6 px | No cierra |
+| Vaivén vertical o diagonal | No cierra |
+| Movimiento normal de trabajo | No cierra |
+
+El hilo lector se probó con un cursor simulado: detecta el gesto y se para
+limpio. Queda por validar en Windows real con uso diario. Si hace falta
+afinar, todo está en las constantes `ZIGZAG_*` al principio del fichero.
+
+---
+
 ## 2.1.0 · 2026-11-19 — «Que no se te escape»
 
 Después de un día de uso real, los avisos y los saltos de la 2.0 funcionaban,
@@ -495,8 +561,6 @@ descansar no retrasaba la hora de salida. Modelo incorrecto para mi horario real
 - Menú contextual moderno del Explorador de Windows 11: es una ventana XAML de
   otra clase y puede quedar debajo de la barra. Hay que averiguar su clase en
   un equipo real y añadirla a `menu_contextual_abierto()`.
-- Afinar los umbrales del zigzag con ratones reales si cierra de más o de
-  menos.
 - Emojis a color dentro de las burbujas. Tk los pinta en monocromo; habría que
   rasterizar las líneas con emojis con Pillow, como en la celebración.
 - Color histórico por tramo: hoy, al cambiar un color se recolorean también
