@@ -247,3 +247,37 @@ def cargar_preferencias() -> dict:
 
 def guardar_preferencias(cfg: dict) -> bool:
     return escribir_json(rutas.preferencias(), dict(cfg, version=2))
+
+
+class VigiaPreferencias:
+    """
+    Detecta cuándo cambia `preferencias.json` por fuera (a mano o, más
+    adelante, desde otro proceso) comparando fecha y tamaño.
+    """
+
+    def __init__(self) -> None:
+        self._marca = self._leer_marca()
+
+    @staticmethod
+    def _leer_marca() -> tuple[int, int] | None:
+        try:
+            info = os.stat(rutas.preferencias())
+            return info.st_mtime_ns, info.st_size
+        except OSError:
+            return None
+
+    def cambios(self, actuales: dict) -> dict:
+        """
+        Claves que han cambiado respecto a `actuales`, ya validadas. Vacío si
+        no hay cambios. Un fichero borrado, dañado o a medio escribir se ignora,
+        y una clave que falte o no valga conserva su valor actual.
+        """
+        marca = self._leer_marca()
+        if marca is None or marca == self._marca:
+            return {}
+        datos = leer_json(rutas.preferencias())
+        self._marca = marca
+        if not isinstance(datos, dict):
+            return {}
+        nuevas = normalizar_config(datos, base=actuales)
+        return {k: v for k, v in nuevas.items() if v != actuales[k]}

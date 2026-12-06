@@ -60,7 +60,7 @@ class Textos(unittest.TestCase):
                         prefijos.add(a.values[0].value)
         self.assertEqual(usadas - set(textos.ES), set())
         sobran = {k for k in textos.ES if k not in usadas and not any(k.startswith(p) for p in prefijos)}
-        self.assertEqual(sobran - {"aviso.no_guardado"}, set())
+        self.assertEqual(sobran, set())
 
     def test_hay_etiqueta_para_cada_opcion(self):
         for prefijo, valores in (

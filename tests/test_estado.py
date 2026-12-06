@@ -125,6 +125,44 @@ class Preferencias(ConCarpeta):
         self.assertEqual(config.cargar_preferencias()["altura"], 3)
 
 
+class RecargaEnCaliente(ConCarpeta):
+    def setUp(self):
+        super().setUp()
+        self.actuales = config.normalizar_config({"altura": 5, "tema_app": "claro"})
+        config.guardar_preferencias(self.actuales)
+        self.vigia = config.VigiaPreferencias()
+
+    def escribir(self, texto: str) -> None:
+        with open(rutas.preferencias(), "w", encoding="utf-8") as f:
+            f.write(texto)
+
+    def test_sin_cambios(self):
+        self.assertEqual(self.vigia.cambios(self.actuales), {})
+
+    def test_solo_devuelve_lo_que_cambia(self):
+        self.escribir(json.dumps(dict(self.actuales, altura=8)))
+        self.assertEqual(self.vigia.cambios(self.actuales), {"altura": 8})
+        self.assertEqual(self.vigia.cambios(self.actuales), {})      # ya visto
+
+    def test_guardar_lo_mismo_no_es_un_cambio(self):
+        self.escribir(json.dumps(self.actuales))
+        self.assertEqual(self.vigia.cambios(self.actuales), {})
+
+    def test_a_medias_se_ignora_y_luego_se_lee(self):
+        self.escribir('{"altura": 8, "tema')
+        self.assertEqual(self.vigia.cambios(self.actuales), {})
+        self.escribir('{"altura": 8, "tema_app": "oscuro"}')
+        self.assertEqual(self.vigia.cambios(self.actuales), {"altura": 8, "tema_app": "oscuro"})
+
+    def test_valores_malos_o_ausentes_conservan_el_actual(self):
+        self.escribir('{"altura": "alta", "tema_app": "rosa", "atenuacion": 30}')
+        self.assertEqual(self.vigia.cambios(self.actuales), {"atenuacion": 30})
+
+    def test_fichero_borrado(self):
+        os.remove(rutas.preferencias())
+        self.assertEqual(self.vigia.cambios(self.actuales), {})
+
+
 class SinWindows(unittest.TestCase):
     def test_la_logica_no_importa_tk_ni_ctypes(self):
         import ast

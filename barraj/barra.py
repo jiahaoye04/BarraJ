@@ -21,7 +21,7 @@ from .bandeja import Bandeja
 from .burbujas import Burbuja, GestorBurbujas
 from .celebraciones import CelebracionEmojis, CelebracionImagen, CelebracionTexto
 from .color import estilo_para_tema
-from .config import cargar_preferencias, guardar_preferencias
+from .config import VigiaPreferencias, cargar_preferencias, guardar_preferencias
 from .dialogo import DialogoConfiguracion
 from .emojis import separar_emojis
 from .estado import Jornada
@@ -62,12 +62,14 @@ class BarraJ:
         self.root.withdraw()
         self._calcular_geometria()
 
+        self.vigia = VigiaPreferencias()     # antes de leer: no se pierde ningún cambio
         self.preferencias = cargar_preferencias()
         self.cfg = copy.deepcopy(self.preferencias)
         self.jornada = Jornada()
         self._ignorar_inactividad = False
         self._dialogo_abierto = False
         self._celebracion_pendiente = False
+        self._avisado_sin_guardar = False
 
         self.tema_ui = tema_efectivo_app(self.cfg)
         self.tema_barra = tema_efectivo_barra(self.cfg)
@@ -188,7 +190,13 @@ class BarraJ:
 
     def _guardar_estado(self) -> None:
         if self.jornada.inicio is not None:
-            estado.guardar(self.jornada, self.cfg)
+            self._comprobar_guardado(estado.guardar(self.jornada, self.cfg))
+
+    def _comprobar_guardado(self, guardado: bool) -> None:
+        """Si el disco falla, se avisa una vez; al recuperarse, vuelve a avisar."""
+        if not guardado and not self._avisado_sin_guardar:
+            self._avisar(tx("aviso.no_guardado"), respetar=False)
+        self._avisado_sin_guardar = not guardado
 
     # --------------------------------------------------------- configuración
     def pedir_configuracion(self) -> bool:
@@ -220,20 +228,38 @@ class BarraJ:
         hi, mi = parsear_hhmm(texto_inicio)
         self.cfg = nueva
         if recordar:
-            guardar_preferencias(self.cfg)
-            self.preferencias = cargar_preferencias()
+            self._comprobar_guardado(guardar_preferencias(self.cfg))
+            self.preferencias = copy.deepcopy(self.cfg)
 
         self.jornada.fijar_inicio(ahora.replace(hour=hi, minute=mi, second=0, microsecond=0))
 
+        self._jornada_cambiada()
+        return True
+
+    def _jornada_cambiada(self) -> None:
+        """Tras cambiar la configuración del día: la aplica y la guarda."""
         # Si se alarga la jornada después de completarla, vuelve a estar en curso.
         if self.jornada.completada and self._trabajo_restante() > 0:
             self.jornada.completada = False
             self._celebracion_pendiente = False
-
         self._sincronizar_hitos()
         self._guardar_estado()
         self._config_cambiada()
-        return True
+
+    def _recargar_preferencias(self) -> None:
+        """
+        Aplica los cambios hechos en `preferencias.json` sin reiniciar. Solo
+        las claves que han cambiado: lo ajustado «solo para hoy» se respeta.
+        """
+        if self._dialogo_abierto:
+            return                          # al cerrarlo se volverá a mirar
+        cambios = self.vigia.cambios(self.preferencias)
+        if not cambios:
+            return
+        self.preferencias.update(copy.deepcopy(cambios))
+        self.cfg.update(copy.deepcopy(cambios))
+        self._resolver_curva()
+        self._jornada_cambiada()
 
     def _previsualizar(self, visual: dict) -> None:
         """Cambios en vivo mientras el diálogo está abierto."""
@@ -654,6 +680,7 @@ class BarraJ:
     def _bucle_logica(self) -> None:
         try:
             ahora = datetime.now()
+            self._recargar_preferencias()
             self._actualizar_temas()
             self._gestionar_inactividad(ahora)
             self._recalcular()
