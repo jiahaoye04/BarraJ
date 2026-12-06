@@ -8,6 +8,7 @@ import time
 
 from . import rutas
 from .color import color_valido
+from .textos import tx
 from .tiempo import CURVAS, minutos_hhmm
 
 DURACION_POR_DEFECTO = "8:30"
@@ -20,35 +21,22 @@ COLOR_EXTRA_DEF = "#d29922"         # ámbar para horas extra
 ALTURA_DEF = 4
 ALTURA_MIN, ALTURA_MAX = 2, 8
 
-ESTILOS_COLOR = {
-    "plano": "Plano",
-    "degradado": "Degradado",
-    "cambiante": "Cambiante",
-    "movimiento": "En movimiento",
-}
-
+ESTILOS_COLOR = ("plano", "degradado", "cambiante", "movimiento")
 VISIBILIDADES = ("siempre", "auto", "asomar", "salto")
 POSICIONES_AVISO = ("cursor", "barra")
 TEMAS_APP = ("sistema", "claro", "oscuro")
 TEMAS_BARRA = ("app", "sistema", "claro", "oscuro", "ninguno")
 MODOS_BRILLO = ("continuo", "pixeles", "minutos")
 CELEBRACIONES = ("emojis", "emojis_propios", "imagen", "texto", "minimalista", "ninguna")
-TIPOS_HITO = {"porcentaje": "% jornada", "trabajado": "Trabajado", "restante": "Restante"}
+TIPOS_HITO = ("porcentaje", "trabajado", "restante")
 
 HITOS_DEF = [
-    {"tipo": "porcentaje", "valor": "25",
-     "mensaje": "Primer cuarto hecho. Buen ritmo. | 25 % fuera. Arrancada sólida."},
-    {"tipo": "porcentaje", "valor": "33",
-     "mensaje": "Un tercio despachado. Lo más pesado ya está rodando."},
-    {"tipo": "porcentaje", "valor": "50",
-     "mensaje": "Ecuador de la jornada. De aquí en adelante, cuesta abajo. | "
-                "Mitad hecha. La otra mitad ya te conoce."},
-    {"tipo": "porcentaje", "valor": "75",
-     "mensaje": "Tres cuartos. Ya se ve la salida desde aquí."},
-    {"tipo": "restante", "valor": "0:30",
-     "mensaje": "Media hora y libre. Ve cerrando frentes."},
-    {"tipo": "restante", "valor": "0:10",
-     "mensaje": "10 minutos. Guarda, commit y respira. Sales a las {salida}."},
+    {"tipo": "porcentaje", "valor": "25", "mensaje": tx("fabrica.hito_25")},
+    {"tipo": "porcentaje", "valor": "33", "mensaje": tx("fabrica.hito_33")},
+    {"tipo": "porcentaje", "valor": "50", "mensaje": tx("fabrica.hito_50")},
+    {"tipo": "porcentaje", "valor": "75", "mensaje": tx("fabrica.hito_75")},
+    {"tipo": "restante", "valor": "0:30", "mensaje": tx("fabrica.quedan_30")},
+    {"tipo": "restante", "valor": "0:10", "mensaje": tx("fabrica.quedan_10")},
 ]
 
 # Avance por saltos: preaviso y aparición
@@ -91,11 +79,11 @@ def config_por_defecto() -> dict:
         "no_molestar": True,
         "descanso_largo": False,
         "descanso_largo_min": 20,
-        "descanso_largo_msg": "Llevas {descanso} de descanso. ¿Volvemos?",
+        "descanso_largo_msg": tx("fabrica.descanso_largo"),
         "celebracion": "emojis",
         "emojis_propios": "🍕🎮☕🚀",
         "imagen_ruta": "",
-        "texto_celebracion": "¡Jornada completada!",
+        "texto_celebracion": tx("fabrica.celebracion"),
         "segundos_celebracion": 10,
     }
 

@@ -1,0 +1,258 @@
+"""Todo lo que se pide a Windows con ctypes y winreg."""
+
+import ctypes
+import winreg
+from ctypes import wintypes
+
+user32 = ctypes.windll.user32
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+user32.SetWindowLongW.restype = ctypes.c_long
+user32.GetWindowLongW.restype = ctypes.c_long
+kernel32.CreateMutexW.restype = wintypes.HANDLE
+kernel32.GetTickCount.restype = wintypes.DWORD
+user32.FindWindowExW.restype = wintypes.HWND
+user32.MonitorFromPoint.restype = wintypes.HMONITOR
+user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+
+GWL_EXSTYLE = -20
+WS_EX_TRANSPARENT = 0x00000020
+WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_NOACTIVATE = 0x08000000
+WS_EX_TOPMOST = 0x00000008
+
+HWND_TOPMOST = -1
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
+SWP_NOZORDER = 0x0004
+SWP_NOACTIVATE = 0x0010
+SWP_FRAMECHANGED = 0x0020
+SWP_SHOWWINDOW = 0x0040
+SW_SHOWNOACTIVATE = 4
+
+SM_CXSCREEN = 0
+SM_CYSCREEN = 1
+SPI_GETWORKAREA = 0x0030
+GA_ROOT = 2
+ERROR_ALREADY_EXISTS = 183
+
+# SHQueryUserNotificationState: 1 = bloqueado / salvapantallas,
+# 2 = app a pantalla completa, 3 = Direct3D a pantalla completa,
+# 4 = modo presentación.
+ESTADOS_OCUPADO = (1, 2, 3, 4)
+
+
+class POINT(ctypes.Structure):
+    _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+
+class LASTINPUTINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+
+def hwnd_de(widget) -> int:
+    hwnd = widget.winfo_id()
+    raiz = user32.GetAncestor(hwnd, GA_ROOT)
+    return raiz if raiz else hwnd
+
+
+def aplicar_estilos(hwnd: int, click_through: bool) -> None:
+    estilos = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST
+    if click_through:
+        estilos |= WS_EX_TRANSPARENT
+    actual = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+    user32.SetWindowLongW(hwnd, GWL_EXSTYLE, actual | estilos)
+
+
+CLASE_MENU = "#32768"                # clase de todos los menús contextuales clásicos
+
+
+def menu_contextual_abierto() -> bool:
+    """True si hay un menú contextual de Windows visible (bandeja, escritorio…)."""
+    hwnd = None
+    for _ in range(64):
+        hwnd = user32.FindWindowExW(None, hwnd, CLASE_MENU, None)
+        if not hwnd:
+            return False
+        if user32.IsWindowVisible(hwnd):
+            return True
+    return False
+
+
+def forzar_topmost(hwnd: int) -> None:
+    """Sube la ventana encima de todo, salvo que haya un menú contextual abierto."""
+    if menu_contextual_abierto():
+        return
+    user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
+    user32.SetWindowPos(
+        hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+    )
+
+
+def area_trabajo() -> wintypes.RECT:
+    rect = wintypes.RECT()
+    user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(rect), 0)
+    return rect
+
+
+def posicion_cursor() -> tuple[int, int]:
+    p = POINT()
+    user32.GetCursorPos(ctypes.byref(p))
+    return p.x, p.y
+
+
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+    ]
+
+
+MONITOR_DEFAULTTONEAREST = 2
+
+
+def area_monitor(x: int, y: int) -> tuple[int, int, int, int]:
+    """Área de trabajo (izq, arriba, der, abajo) del monitor que contiene (x, y)."""
+    info = MONITORINFO()
+    info.cbSize = ctypes.sizeof(MONITORINFO)
+    try:
+        hmon = user32.MonitorFromPoint(POINT(x, y), MONITOR_DEFAULTTONEAREST)
+        if hmon and user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+            r = info.rcWork
+            if r.right > r.left and r.bottom > r.top:
+                return r.left, r.top, r.right, r.bottom
+    except (AttributeError, OSError, ctypes.ArgumentError):
+        pass
+    r = area_trabajo()
+    return r.left, r.top, r.right, r.bottom
+
+
+def rect_ventana(hwnd: int) -> tuple[int, int, int, int] | None:
+    """Rectángulo real de una ventana en pantalla, según Windows."""
+    rect = wintypes.RECT()
+    try:
+        if user32.GetWindowRect(hwnd, ctypes.byref(rect)) and rect.right > rect.left:
+            return rect.left, rect.top, rect.right, rect.bottom
+    except (AttributeError, OSError, ctypes.ArgumentError):
+        pass
+    return None
+
+
+MODO_DPI = "sin activar"
+
+
+def activar_dpi_por_monitor() -> str:
+    """
+    Declara el proceso compatible con DPI por monitor (v2) ANTES de crear
+    ventanas. Así Windows no reescala la barra a mapa de bits y todas las
+    coordenadas (Tk, cursor, área de trabajo) son píxeles reales.
+    """
+    global MODO_DPI
+    try:
+        if user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
+            MODO_DPI = "por monitor v2"
+            return MODO_DPI
+    except (AttributeError, OSError):
+        pass
+    try:
+        if ctypes.windll.shcore.SetProcessDpiAwareness(2) == 0:
+            MODO_DPI = "por monitor"
+            return MODO_DPI
+    except (AttributeError, OSError):
+        pass
+    try:
+        if user32.SetProcessDPIAware():
+            MODO_DPI = "sistema"
+    except (AttributeError, OSError):
+        pass
+    return MODO_DPI
+
+
+def dpi_ventana(hwnd: int) -> int:
+    try:
+        return int(user32.GetDpiForWindow(hwnd)) or 96
+    except (AttributeError, OSError):
+        return 96
+
+
+def tamano_pantalla() -> tuple[int, int]:
+    """Ancho y alto del monitor principal, en píxeles físicos."""
+    return user32.GetSystemMetrics(SM_CXSCREEN), user32.GetSystemMetrics(SM_CYSCREEN)
+
+
+def segundos_inactivo() -> float:
+    """Segundos desde la última pulsación de teclado o movimiento de ratón."""
+    info = LASTINPUTINFO()
+    info.cbSize = ctypes.sizeof(LASTINPUTINFO)
+    if not user32.GetLastInputInfo(ctypes.byref(info)):
+        return 0.0
+    ahora = kernel32.GetTickCount() & 0xFFFFFFFF
+    return ((ahora - info.dwTime) & 0xFFFFFFFF) / 1000.0
+
+
+_MUTEX = None
+
+
+def es_unica_instancia() -> bool:
+    """Crea un mutex con nombre; si ya existía, hay otra instancia abierta."""
+    global _MUTEX
+    ctypes.set_last_error(0)
+    _MUTEX = kernel32.CreateMutexW(None, False, "Local\\BarraJornada_instancia_unica")
+    return ctypes.get_last_error() != ERROR_ALREADY_EXISTS
+
+
+def pantalla_ocupada() -> bool:
+    """True si hay una app a pantalla completa, presentación o sesión bloqueada."""
+    estado = ctypes.c_int(0)
+    try:
+        if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(estado)) != 0:
+            return False
+    except (AttributeError, OSError):
+        return False
+    return estado.value in ESTADOS_OCUPADO
+
+
+def barra_titulo_oscura(hwnd: int, oscura: bool) -> None:
+    """
+    Pide a Windows la barra de título oscura (o clara) para una ventana y fuerza
+    el repintado del marco; sin eso, el cambio no se ve hasta perder el foco.
+    """
+    valor = ctypes.c_int(1 if oscura else 0)
+    try:
+        dwm = ctypes.windll.dwmapi
+        for atributo in (20, 19):   # 19 en compilaciones antiguas de Windows 10
+            if dwm.DwmSetWindowAttribute(
+                hwnd, atributo, ctypes.byref(valor), ctypes.sizeof(valor)
+            ) == 0:
+                break
+        user32.SetWindowPos(
+            hwnd, 0, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        )
+    except (AttributeError, OSError):
+        pass
+
+
+def _leer_tema_registro(nombre: str) -> bool | None:
+    """True = claro, False = oscuro, None = no se pudo leer."""
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        ) as clave:
+            valor, _ = winreg.QueryValueEx(clave, nombre)
+            return bool(valor)
+    except OSError:
+        return None
+
+
+def tema_sistema_apps() -> str:
+    claro = _leer_tema_registro("AppsUseLightTheme")
+    return "oscuro" if claro is False else "claro"
+
+
+def tema_sistema_barra_tareas() -> str:
+    claro = _leer_tema_registro("SystemUsesLightTheme")
+    return "claro" if claro else "oscuro"

@@ -1,0 +1,36 @@
+{
+  "paletas": [
+    {
+      "id": "oceano",
+      "colores": ["#2f81f7", "#39c5cf"]
+    },
+    {
+      "id": "atardecer",
+      "colores": ["#ff7b54", "#c13c8e"]
+    },
+    {
+      "id": "aurora",
+      "colores": ["#2ea043", "#a371f7"]
+    },
+    {
+      "id": "neon",
+      "colores": ["#ff2fd0", "#2ff6ff"]
+    },
+    {
+      "id": "bosque",
+      "colores": ["#1f7a4d", "#a3c24a"]
+    },
+    {
+      "id": "fuego",
+      "colores": ["#e5534b", "#f0b429"]
+    },
+    {
+      "id": "lavanda",
+      "colores": ["#8957e5", "#d2a8ff"]
+    },
+    {
+      "id": "grafito",
+      "colores": ["#6e7681", "#c9d1d9"]
+    }
+  ]
+}

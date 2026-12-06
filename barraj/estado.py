@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 from . import rutas, tiempo
 from .config import escribir_json, leer_json, normalizar_config
+from .textos import tx
 from .tiempo import formatear_corto, formatear_duracion
 
 
@@ -57,30 +58,29 @@ class Jornada:
         descanso = self.descanso(ahora)
         trabajado = self.trabajado(ahora)
         restante = objetivo - trabajado
-        etiqueta_modo = "Trabajo" if self.modo == "trabajo" else "Descanso"
-        base = (
-            f"{etiqueta_modo}  ·  {formatear_duracion(trabajado)} / "
-            f"{formatear_duracion(objetivo)}"
+        texto = tx(
+            "tooltip.base", modo=tx(f"tooltip.{self.modo}"),
+            trabajado=formatear_duracion(trabajado), objetivo=formatear_duracion(objetivo),
         )
         if descanso > 0:
-            base += f"  ·  descanso {formatear_duracion(descanso)}"
+            texto += tx("tooltip.con_descanso", descanso=formatear_duracion(descanso))
         if restante <= 0:
-            return base + f"  ·  +{formatear_duracion(-restante)} de más"
+            return texto + tx("tooltip.de_mas", tiempo=formatear_duracion(-restante))
         salida = ahora + timedelta(seconds=restante)
-        texto = base + (
-            f"  ·  quedan {formatear_duracion(restante)} (salida {salida.strftime('%H:%M')})"
+        texto += tx(
+            "tooltip.quedan", restante=formatear_duracion(restante), salida=salida.strftime("%H:%M")
         )
         if self.silenciado:
-            texto += "  ·  avisos en silencio"
+            texto += tx("tooltip.silencio")
         return texto
 
     def resumen(self, ahora: datetime) -> str:
         if self.inicio is None:
-            return "Jornada completada"
-        texto = f"Has trabajado {formatear_corto(self.trabajado(ahora))}"
+            return tx("resumen.completada")
+        texto = tx("resumen.trabajado", trabajado=formatear_corto(self.trabajado(ahora)))
         descanso = self.descanso(ahora)
         if descanso > 0:
-            texto += f"  ·  descanso {formatear_corto(descanso)}"
+            texto += tx("resumen.descanso", descanso=formatear_corto(descanso))
         return texto
 
     # --------------------------------------------------------------- cambios

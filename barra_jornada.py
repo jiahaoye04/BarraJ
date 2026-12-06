@@ -25,7 +25,6 @@ Uso:
 """
 
 import copy
-import ctypes
 import json
 import math
 import os
@@ -33,7 +32,6 @@ import random
 import sys
 import threading
 import time
-from ctypes import wintypes
 from datetime import datetime
 
 import tkinter as tk
@@ -42,47 +40,38 @@ from tkinter import colorchooser, filedialog
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 import pystray
 
-from barraj import estado, rutas, tiempo
+from barraj import estado, rutas, tiempo, winapi
 from barraj.animacion import (
     BRILLO_ATAQUE, BRILLO_CAIDA, BRILLO_MANTENER, SALTO_BASE_S, duracion_aviso, duracion_salto,
     envolvente_brillo, escala_pop, respiracion, suavizar_salida,
 )
 from barraj.color import color_contraste, estilo_para_tema, hex_a_rgb
 from barraj.config import (
-    ALTURA_MAX, ALTURA_MIN, ESTILOS_COLOR, HITOS_DEF, TIPOS_HITO, cargar_preferencias,
-    config_por_defecto, entero, guardar_preferencias, normalizar_config,
+    ALTURA_MAX, ALTURA_MIN, ESTILOS_COLOR, HITOS_DEF, TEMAS_APP, TEMAS_BARRA, TIPOS_HITO,
+    cargar_preferencias, config_por_defecto, entero, guardar_preferencias, normalizar_config,
 )
 from barraj.emojis import EMOJIS_DEF, separar_emojis
 from barraj.estado import Jornada
 from barraj.pintor import BRILLO_ANCHO, PintorBarra, recortar_segmentos
+from barraj.temas import PALETAS, TEMAS, fondo_barra, tema_efectivo_app, tema_efectivo_barra
+from barraj.textos import tx
 from barraj.tiempo import (
     ORDEN_CURVAS, clave_hito, curva_recomendada, formatear_corto, formatear_hhmm, minutos_hhmm,
     parsear_hhmm, valor_hito_valido,
 )
 from barraj.version import NOMBRE_APP, VERSION
+from barraj.winapi import (
+    activar_dpi_por_monitor, aplicar_estilos, area_monitor, area_trabajo, barra_titulo_oscura,
+    dpi_ventana, es_unica_instancia, forzar_topmost, hwnd_de, menu_contextual_abierto,
+    pantalla_ocupada, posicion_cursor, rect_ventana, segundos_inactivo, tamano_pantalla,
+    tema_sistema_apps,
+)
 from barraj.zigzag import ZIGZAG_MUESTREO_S, DetectorZigzag
-
-try:
-    import winreg
-except ImportError:          # fuera de Windows (solo para pruebas)
-    winreg = None
 
 
 # --------------------------------------------------------------------------
 # Valores de fábrica
 # --------------------------------------------------------------------------
-
-
-PALETAS = {                          # nombre -> (color 1, color 2)
-    "Océano": ("#2f81f7", "#39c5cf"),
-    "Atardecer": ("#ff7b54", "#c13c8e"),
-    "Aurora": ("#2ea043", "#a371f7"),
-    "Neón": ("#ff2fd0", "#2ff6ff"),
-    "Bosque": ("#1f7a4d", "#a3c24a"),
-    "Fuego": ("#e5534b", "#f0b429"),
-    "Lavanda": ("#8957e5", "#d2a8ff"),
-    "Grafito": ("#6e7681", "#c9d1d9"),
-}
 
 
 # False -> pegada al borde superior de la barra de tareas (recomendado).
@@ -130,301 +119,12 @@ INTERVALO_PARTICULAS_MS = 33
 COLOR_CLAVE = "#010203"             # color que Windows hará transparente
 
 
-# Paletas de interfaz por tema
-TEMAS_UI = {
-    "claro": {
-        "bg": "#f3f3f3", "fg": "#1b1b1b", "campo": "#ffffff", "borde": "#c9c9c9",
-        "boton": "#e4e4e4", "boton_activo": "#d4d4d4", "acento": "#0b63ce",
-        "tenue": "#8a8a8a", "aviso": "#c0392b",
-        "tooltip_bg": "#ffffff", "tooltip_fg": "#1b1b1b",
-        "burbuja_bg": "#d9fdd3", "burbuja_fg": "#111b21", "burbuja_borde": "#b4d9ad",
-        "tarjeta": "#ffffff",
-    },
-    "oscuro": {
-        "bg": "#202020", "fg": "#e8e8e8", "campo": "#2b2b2b", "borde": "#3d3d3d",
-        "boton": "#2f2f2f", "boton_activo": "#3b3b3b", "acento": "#4c9aff",
-        "tenue": "#7d7d7d", "aviso": "#ff7b72",
-        "tooltip_bg": "#101010", "tooltip_fg": "#f0f0f0",
-        "burbuja_bg": "#005c4b", "burbuja_fg": "#e9edef", "burbuja_borde": "#00483b",
-        "tarjeta": "#1f1f1f",
-    },
-}
-FONDO_BARRA = {"claro": "#cfcfcf", "oscuro": "#1c1c1c", "ninguno": "#1c1c1c"}
-
 FUENTE = ("Segoe UI", 9)
 FUENTE_NEGRITA = ("Segoe UI", 9, "bold")
 
 # --------------------------------------------------------------------------
-# WinAPI
-# --------------------------------------------------------------------------
-user32 = ctypes.windll.user32
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-user32.SetWindowLongW.restype = ctypes.c_long
-user32.GetWindowLongW.restype = ctypes.c_long
-kernel32.CreateMutexW.restype = wintypes.HANDLE
-kernel32.GetTickCount.restype = wintypes.DWORD
-user32.FindWindowExW.restype = wintypes.HWND
-user32.MonitorFromPoint.restype = wintypes.HMONITOR
-user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
-
-GWL_EXSTYLE = -20
-WS_EX_TRANSPARENT = 0x00000020
-WS_EX_TOOLWINDOW = 0x00000080
-WS_EX_NOACTIVATE = 0x08000000
-WS_EX_TOPMOST = 0x00000008
-
-HWND_TOPMOST = -1
-SWP_NOSIZE = 0x0001
-SWP_NOMOVE = 0x0002
-SWP_NOZORDER = 0x0004
-SWP_NOACTIVATE = 0x0010
-SWP_FRAMECHANGED = 0x0020
-SWP_SHOWWINDOW = 0x0040
-SW_SHOWNOACTIVATE = 4
-
-SM_CXSCREEN = 0
-SM_CYSCREEN = 1
-SPI_GETWORKAREA = 0x0030
-GA_ROOT = 2
-ERROR_ALREADY_EXISTS = 183
-
-# SHQueryUserNotificationState: 1 = bloqueado / salvapantallas,
-# 2 = app a pantalla completa, 3 = Direct3D a pantalla completa,
-# 4 = modo presentación.
-ESTADOS_OCUPADO = (1, 2, 3, 4)
-
-
-class POINT(ctypes.Structure):
-    _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
-
-
-class LASTINPUTINFO(ctypes.Structure):
-    _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
-
-
-def _hwnd(widget: tk.Misc) -> int:
-    hwnd = widget.winfo_id()
-    raiz = user32.GetAncestor(hwnd, GA_ROOT)
-    return raiz if raiz else hwnd
-
-
-def _aplicar_estilos(hwnd: int, click_through: bool) -> None:
-    estilos = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST
-    if click_through:
-        estilos |= WS_EX_TRANSPARENT
-    actual = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-    user32.SetWindowLongW(hwnd, GWL_EXSTYLE, actual | estilos)
-
-
-CLASE_MENU = "#32768"                # clase de todos los menús contextuales clásicos
-
-
-def menu_contextual_abierto() -> bool:
-    """True si hay un menú contextual de Windows visible (bandeja, escritorio…)."""
-    hwnd = None
-    for _ in range(64):
-        hwnd = user32.FindWindowExW(None, hwnd, CLASE_MENU, None)
-        if not hwnd:
-            return False
-        if user32.IsWindowVisible(hwnd):
-            return True
-    return False
-
-
-def _forzar_topmost(hwnd: int) -> None:
-    """Sube la ventana encima de todo, salvo que haya un menú contextual abierto."""
-    if menu_contextual_abierto():
-        return
-    user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
-    user32.SetWindowPos(
-        hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-    )
-
-
-def _area_trabajo() -> wintypes.RECT:
-    rect = wintypes.RECT()
-    user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(rect), 0)
-    return rect
-
-
-def _posicion_cursor() -> tuple[int, int]:
-    p = POINT()
-    user32.GetCursorPos(ctypes.byref(p))
-    return p.x, p.y
-
-
-class MONITORINFO(ctypes.Structure):
-    _fields_ = [
-        ("cbSize", wintypes.DWORD),
-        ("rcMonitor", wintypes.RECT),
-        ("rcWork", wintypes.RECT),
-        ("dwFlags", wintypes.DWORD),
-    ]
-
-
-MONITOR_DEFAULTTONEAREST = 2
-
-
-def area_monitor(x: int, y: int) -> tuple[int, int, int, int]:
-    """Área de trabajo (izq, arriba, der, abajo) del monitor que contiene (x, y)."""
-    info = MONITORINFO()
-    info.cbSize = ctypes.sizeof(MONITORINFO)
-    try:
-        hmon = user32.MonitorFromPoint(POINT(x, y), MONITOR_DEFAULTTONEAREST)
-        if hmon and user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
-            r = info.rcWork
-            if r.right > r.left and r.bottom > r.top:
-                return r.left, r.top, r.right, r.bottom
-    except (AttributeError, OSError, ctypes.ArgumentError):
-        pass
-    r = _area_trabajo()
-    return r.left, r.top, r.right, r.bottom
-
-
-def rect_ventana(hwnd: int) -> tuple[int, int, int, int] | None:
-    """Rectángulo real de una ventana en pantalla, según Windows."""
-    rect = wintypes.RECT()
-    try:
-        if user32.GetWindowRect(hwnd, ctypes.byref(rect)) and rect.right > rect.left:
-            return rect.left, rect.top, rect.right, rect.bottom
-    except (AttributeError, OSError, ctypes.ArgumentError):
-        pass
-    return None
-
-
-MODO_DPI = "sin activar"
-
-
-def activar_dpi_por_monitor() -> str:
-    """
-    Declara el proceso compatible con DPI por monitor (v2) ANTES de crear
-    ventanas. Así Windows no reescala la barra a mapa de bits y todas las
-    coordenadas (Tk, cursor, área de trabajo) son píxeles reales.
-    """
-    global MODO_DPI
-    try:
-        if user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
-            MODO_DPI = "por monitor v2"
-            return MODO_DPI
-    except (AttributeError, OSError):
-        pass
-    try:
-        if ctypes.windll.shcore.SetProcessDpiAwareness(2) == 0:
-            MODO_DPI = "por monitor"
-            return MODO_DPI
-    except (AttributeError, OSError):
-        pass
-    try:
-        if user32.SetProcessDPIAware():
-            MODO_DPI = "sistema"
-    except (AttributeError, OSError):
-        pass
-    return MODO_DPI
-
-
-def dpi_ventana(hwnd: int) -> int:
-    try:
-        return int(user32.GetDpiForWindow(hwnd)) or 96
-    except (AttributeError, OSError):
-        return 96
-
-
-def segundos_inactivo() -> float:
-    """Segundos desde la última pulsación de teclado o movimiento de ratón."""
-    info = LASTINPUTINFO()
-    info.cbSize = ctypes.sizeof(LASTINPUTINFO)
-    if not user32.GetLastInputInfo(ctypes.byref(info)):
-        return 0.0
-    ahora = kernel32.GetTickCount() & 0xFFFFFFFF
-    return ((ahora - info.dwTime) & 0xFFFFFFFF) / 1000.0
-
-
-_MUTEX = None
-
-
-def es_unica_instancia() -> bool:
-    """Crea un mutex con nombre; si ya existía, hay otra instancia abierta."""
-    global _MUTEX
-    ctypes.set_last_error(0)
-    _MUTEX = kernel32.CreateMutexW(None, False, "Local\\BarraJornada_instancia_unica")
-    return ctypes.get_last_error() != ERROR_ALREADY_EXISTS
-
-
-def pantalla_ocupada() -> bool:
-    """True si hay una app a pantalla completa, presentación o sesión bloqueada."""
-    estado = ctypes.c_int(0)
-    try:
-        if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(estado)) != 0:
-            return False
-    except (AttributeError, OSError):
-        return False
-    return estado.value in ESTADOS_OCUPADO
-
-
-def barra_titulo_oscura(hwnd: int, oscura: bool) -> None:
-    """
-    Pide a Windows la barra de título oscura (o clara) para una ventana y fuerza
-    el repintado del marco; sin eso, el cambio no se ve hasta perder el foco.
-    """
-    valor = ctypes.c_int(1 if oscura else 0)
-    try:
-        dwm = ctypes.windll.dwmapi
-        for atributo in (20, 19):   # 19 en compilaciones antiguas de Windows 10
-            if dwm.DwmSetWindowAttribute(
-                hwnd, atributo, ctypes.byref(valor), ctypes.sizeof(valor)
-            ) == 0:
-                break
-        user32.SetWindowPos(
-            hwnd, 0, 0, 0, 0, 0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-        )
-    except (AttributeError, OSError):
-        pass
-
-
-def _leer_tema_registro(nombre: str) -> bool | None:
-    """True = claro, False = oscuro, None = no se pudo leer."""
-    if winreg is None:
-        return None
-    try:
-        with winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER,
-            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-        ) as clave:
-            valor, _ = winreg.QueryValueEx(clave, nombre)
-            return bool(valor)
-    except OSError:
-        return None
-
-
-def tema_sistema_apps() -> str:
-    claro = _leer_tema_registro("AppsUseLightTheme")
-    return "oscuro" if claro is False else "claro"
-
-
-def tema_sistema_barra_tareas() -> str:
-    claro = _leer_tema_registro("SystemUsesLightTheme")
-    return "claro" if claro else "oscuro"
-
-
-# --------------------------------------------------------------------------
 # Configuración: valores por defecto, validación y migración
 # --------------------------------------------------------------------------
-
-
-def tema_efectivo_app(cfg: dict) -> str:
-    tema = cfg["tema_app"]
-    return tema_sistema_apps() if tema == "sistema" else tema
-
-
-def tema_efectivo_barra(cfg: dict) -> str:
-    tema = cfg["tema_barra"]
-    if tema == "app":
-        return tema_efectivo_app(cfg)
-    if tema == "sistema":
-        return tema_sistema_barra_tareas()
-    return tema                     # claro / oscuro / ninguno
 
 
 # --------------------------------------------------------------------------
@@ -474,11 +174,11 @@ class _VentanaFlotante:
             pass
         self.ventana.deiconify()
         self.ventana.update_idletasks()
-        self.hwnd = _hwnd(self.ventana)
+        self.hwnd = hwnd_de(self.ventana)
         # Clicable: recibe el clic pero sigue sin robar el foco (WS_EX_NOACTIVATE).
         # Las zonas del color clave dejan pasar el clic igualmente.
-        _aplicar_estilos(self.hwnd, click_through=not clicable)
-        _forzar_topmost(self.hwnd)
+        aplicar_estilos(self.hwnd, click_through=not clicable)
+        forzar_topmost(self.hwnd)
 
     def existe(self) -> bool:
         try:
@@ -533,7 +233,7 @@ class LectorZigzag(threading.Thread):
     def run(self) -> None:
         while not self.parar.is_set() and not self.detectado.is_set():
             try:
-                x, y = _posicion_cursor()
+                x, y = posicion_cursor()
             except OSError:
                 return
             if self.detector.alimentar(x, y, time.monotonic()):
@@ -570,7 +270,7 @@ class Burbuja(_VentanaFlotante):
         self.zigzag: LectorZigzag | None = None
         self.punta_pantalla = (0, 0)
         self.geom: str | None = None
-        t = TEMAS_UI[tema]
+        t = TEMAS[tema]
 
         tw, th = _medir_texto(self.lienzo, texto, ("Segoe UI", 10), BURBUJA_ANCHO_TEXTO)
         self.w = tw + 2 * BURBUJA_PADX
@@ -582,15 +282,15 @@ class Burbuja(_VentanaFlotante):
         # Orden de dibujo: cuerpo, colita, "tapa" que borra el borde en la
         # unión y, encima de todo, el texto.
         self.item_cuerpo = self.lienzo.create_polygon(
-            0, 0, 0, 0, 0, 0, smooth=True, fill=t["burbuja_bg"], outline=t["burbuja_borde"]
+            0, 0, 0, 0, 0, 0, smooth=True, fill=t["burbuja_fondo"], outline=t["burbuja_borde"]
         )
         self.item_cola = self.lienzo.create_polygon(
-            0, 0, 0, 0, 0, 0, fill=t["burbuja_bg"], outline=t["burbuja_borde"]
+            0, 0, 0, 0, 0, 0, fill=t["burbuja_fondo"], outline=t["burbuja_borde"]
         )
-        self.item_tapa = self.lienzo.create_line(0, 0, 0, 0, fill=t["burbuja_bg"], width=2)
+        self.item_tapa = self.lienzo.create_line(0, 0, 0, 0, fill=t["burbuja_fondo"], width=2)
         self.item_texto = self.lienzo.create_text(
             0, 0, text=texto, font=("Segoe UI", 10), width=BURBUJA_ANCHO_TEXTO,
-            fill=t["burbuja_fg"], anchor="center", justify="left",
+            fill=t["burbuja_texto"], anchor="center", justify="left",
         )
 
         self.t0 = time.monotonic()
@@ -678,7 +378,7 @@ class Burbuja(_VentanaFlotante):
                 return
             if ahora - self._ultimo_topmost > 0.5:
                 self._ultimo_topmost = ahora
-                _forzar_topmost(self.hwnd)
+                forzar_topmost(self.hwnd)
         except tk.TclError:
             return
         self.root.after(INTERVALO_BURBUJA_MS, self._bucle)
@@ -744,7 +444,7 @@ class GestorBurbujas:
             segundos = duracion_aviso(texto, cfg["aviso_segundos"])
         modo = cfg["aviso_posicion"]
         if modo == "cursor":
-            objetivo, limites = _posicion_cursor, area_monitor
+            objetivo, limites = posicion_cursor, area_monitor
         else:
             self.app.asomar(segundos + 1.0)
             objetivo, limites = self.app.punta_en_pantalla, self.app.limites_barra
@@ -771,8 +471,7 @@ class _Lluvia(_VentanaFlotante):
         super().__init__(root)
         self.al_terminar = al_terminar
         self.sube = sube
-        self.ancho = user32.GetSystemMetrics(SM_CXSCREEN)
-        self.alto = user32.GetSystemMetrics(SM_CYSCREEN)
+        self.ancho, self.alto = tamano_pantalla()
         self.lienzo.configure(width=self.ancho, height=self.alto)
         self.mostrar(f"{self.ancho}x{self.alto}+0+0")
         self.cache: dict = {}
@@ -818,7 +517,7 @@ class _Lluvia(_VentanaFlotante):
                 p["y"] = -p["tam"]
                 p["x"] = random.uniform(0, self.ancho)
             self.lienzo.coords(p["item"], p["x"], p["y"])
-        _forzar_topmost(self.hwnd)
+        forzar_topmost(self.hwnd)
         self.root.after(INTERVALO_PARTICULAS_MS, self._animar)
 
     def _cerrar(self) -> None:
@@ -876,10 +575,10 @@ class CelebracionTexto(_VentanaFlotante):
         self.al_terminar = al_terminar
         self._saliendo = False
         self._terminada = False
-        t = TEMAS_UI[tema]
+        t = TEMAS[tema]
         fuente1 = ("Segoe UI Semibold", 30)
         fuente2 = ("Segoe UI", 11)
-        texto = texto.strip() or "¡Jornada completada!"
+        texto = texto.strip() or tx("fabrica.celebracion")
         w1, h1 = _medir_texto(self.lienzo, texto, fuente1, 900)
         w2, h2 = _medir_texto(self.lienzo, subtitulo, fuente2, 900)
         w = max(w1, w2) + 96
@@ -887,7 +586,7 @@ class CelebracionTexto(_VentanaFlotante):
         self.lienzo.configure(width=w + 1, height=h + 1)
         _rect_redondeado(self.lienzo, 0, 0, w, h, 22, fill=t["tarjeta"], outline=t["borde"])
         self.lienzo.create_text(
-            w // 2, 28, text=texto, font=fuente1, fill=t["fg"],
+            w // 2, 28, text=texto, font=fuente1, fill=t["texto"],
             anchor="n", width=900, justify="center",
         )
         y_linea = 28 + h1 + 10
@@ -895,11 +594,10 @@ class CelebracionTexto(_VentanaFlotante):
             w // 2 - 24, y_linea, w // 2 + 24, y_linea + 3, fill=t["acento"], width=0
         )
         self.lienzo.create_text(
-            w // 2, y_linea + 13, text=subtitulo, font=fuente2, fill=t["tenue"],
+            w // 2, y_linea + 13, text=subtitulo, font=fuente2, fill=t["texto_tenue"],
             anchor="n", width=900, justify="center",
         )
-        ancho_p = user32.GetSystemMetrics(SM_CXSCREEN)
-        alto_p = user32.GetSystemMetrics(SM_CYSCREEN)
+        ancho_p, alto_p = tamano_pantalla()
         x = (ancho_p - w) // 2
         y = max(0, int(alto_p * 0.32) - h // 2)
         self.lienzo.configure(cursor="hand2")
@@ -934,11 +632,10 @@ CLAVES_VISUALES = (
     "tema_barra", "tema_app", "atenuacion", "brillo", "brillo_modo", "saltos",
     "preaviso_s",
 )
-SIN_PALETA = "Elegir…"
 
 
 class DialogoConfiguracion(tk.Toplevel):
-    PESTANAS = ["General", "Barra", "Avisos", "Celebración", "Apariencia"]
+    PESTANAS = ["general", "barra", "avisos", "celebracion", "apariencia"]
 
     def __init__(
         self,
@@ -957,7 +654,7 @@ class DialogoConfiguracion(tk.Toplevel):
         self.al_probar_celebracion = al_probar_celebracion
         self.al_probar_aviso = al_probar_aviso
         self.nombre_tema = tema_efectivo_app(cfg)
-        self.t = TEMAS_UI[self.nombre_tema]
+        self.t = TEMAS[self.nombre_tema]
         self.estilos = {
             "trabajo": dict(cfg["estilo_trabajo"]),
             "descanso": dict(cfg["estilo_descanso"]),
@@ -969,23 +666,23 @@ class DialogoConfiguracion(tk.Toplevel):
         self._id_vista = None
         self.filas_hitos: list[dict] = []
         self._widgets: list[tuple] = []
-        self.pestana_actual = "General"
+        self.pestana_actual = "general"
         self._tema_sistema: str | None = None
         self._t_tema_sistema = 0.0
 
-        self.title(f"{NOMBRE_APP} · v{VERSION}")
+        self.title(tx("app.titulo_configurar", nombre=NOMBRE_APP, version=VERSION))
         self.resizable(False, False)
         self.attributes("-topmost", True)
-        self.configure(bg=self.t["bg"], padx=16, pady=12)
+        self.configure(bg=self.t["fondo"], padx=16, pady=12)
 
         self._construir_pestanas()
-        self._pagina_general(self.paginas["General"], inicio)
-        self._pagina_barra(self.paginas["Barra"])
-        self._pagina_avisos(self.paginas["Avisos"])
-        self._pagina_celebracion(self.paginas["Celebración"])
-        self._pagina_apariencia(self.paginas["Apariencia"])
+        self._pagina_general(self.paginas["general"], inicio)
+        self._pagina_barra(self.paginas["barra"])
+        self._pagina_avisos(self.paginas["avisos"])
+        self._pagina_celebracion(self.paginas["celebracion"])
+        self._pagina_apariencia(self.paginas["apariencia"])
         self._construir_pie()
-        self._mostrar_pestana("General")
+        self._mostrar_pestana("general")
         self._pintar_colores()
         self._actualizar_etiqueta_curva()
         self._actualizar_etiqueta_atenuacion()
@@ -996,7 +693,7 @@ class DialogoConfiguracion(tk.Toplevel):
         self.bind_all("<MouseWheel>", self._rueda)
 
         self.update_idletasks()
-        barra_titulo_oscura(_hwnd(self), self.nombre_tema == "oscuro")
+        barra_titulo_oscura(hwnd_de(self), self.nombre_tema == "oscuro")
         x = (self.winfo_screenwidth() - self.winfo_reqwidth()) // 2
         y = (self.winfo_screenheight() - self.winfo_reqheight()) // 5
         self.geometry(f"+{x}+{max(0, y)}")
@@ -1017,53 +714,53 @@ class DialogoConfiguracion(tk.Toplevel):
         t = self.t
         try:
             if rol == "marco" or rol == "lienzo":
-                w.configure(bg=t["bg"])
+                w.configure(bg=t["fondo"])
             elif rol == "linea":
                 w.configure(bg=t["borde"])
             elif rol == "lbl":
-                w.configure(bg=t["bg"], fg=t["fg"])
+                w.configure(bg=t["fondo"], fg=t["texto"])
             elif rol == "tenue":
-                w.configure(bg=t["bg"], fg=t["tenue"])
+                w.configure(bg=t["fondo"], fg=t["texto_tenue"])
             elif rol == "aviso":
-                w.configure(bg=t["bg"], fg=t["aviso"])
+                w.configure(bg=t["fondo"], fg=t["error"])
             elif rol == "entry":
                 w.configure(
-                    bg=t["campo"], fg=t["fg"], insertbackground=t["fg"],
+                    bg=t["superficie"], fg=t["texto"], insertbackground=t["texto"],
                     highlightbackground=t["borde"], highlightcolor=t["acento"],
-                    disabledbackground=t["bg"], disabledforeground=t["tenue"],
-                    selectbackground=t["acento"], selectforeground="#ffffff",
+                    disabledbackground=t["fondo"], disabledforeground=t["texto_tenue"],
+                    selectbackground=t["acento"], selectforeground=t["acento_texto"],
                 )
             elif rol == "opcion":                       # check y radio
                 w.configure(
-                    bg=t["bg"], fg=t["fg"], activebackground=t["bg"],
-                    activeforeground=t["fg"], selectcolor=t["campo"],
-                    disabledforeground=t["tenue"],
+                    bg=t["fondo"], fg=t["texto"], activebackground=t["fondo"],
+                    activeforeground=t["texto"], selectcolor=t["superficie"],
+                    disabledforeground=t["texto_tenue"],
                 )
             elif rol == "boton":
                 w.configure(
-                    bg=t["boton"], fg=t["fg"], activebackground=t["boton_activo"],
-                    activeforeground=t["fg"], disabledforeground=t["tenue"],
+                    bg=t["boton"], fg=t["texto"], activebackground=t["boton_activo"],
+                    activeforeground=t["texto"], disabledforeground=t["texto_tenue"],
                 )
             elif rol == "principal":
                 w.configure(
-                    bg=t["acento"], fg="#ffffff", activebackground=t["acento"],
-                    activeforeground="#ffffff",
+                    bg=t["acento"], fg=t["acento_texto"], activebackground=t["acento"],
+                    activeforeground=t["acento_texto"],
                 )
             elif rol == "spin":
                 w.configure(
-                    bg=t["campo"], fg=t["fg"], buttonbackground=t["boton"],
-                    insertbackground=t["fg"], highlightbackground=t["borde"],
-                    highlightcolor=t["acento"], disabledbackground=t["bg"],
-                    disabledforeground=t["tenue"],
+                    bg=t["superficie"], fg=t["texto"], buttonbackground=t["boton"],
+                    insertbackground=t["texto"], highlightbackground=t["borde"],
+                    highlightcolor=t["acento"], disabledbackground=t["fondo"],
+                    disabledforeground=t["texto_tenue"],
                 )
             elif rol == "desplegable":
                 w.configure(
-                    bg=t["boton"], fg=t["fg"], activebackground=t["boton_activo"],
-                    activeforeground=t["fg"],
+                    bg=t["boton"], fg=t["texto"], activebackground=t["boton_activo"],
+                    activeforeground=t["texto"],
                 )
                 w["menu"].configure(
-                    bg=t["campo"], fg=t["fg"], activebackground=t["acento"],
-                    activeforeground="#ffffff",
+                    bg=t["superficie"], fg=t["texto"], activebackground=t["acento"],
+                    activeforeground=t["acento_texto"],
                 )
             elif rol == "escala":
                 w.configure(
@@ -1077,8 +774,8 @@ class DialogoConfiguracion(tk.Toplevel):
     def _aplicar_tema(self, nombre: str) -> None:
         """Repinta el diálogo entero con otro tema, sin cerrarlo."""
         self.nombre_tema = nombre
-        self.t = TEMAS_UI[nombre]
-        self.configure(bg=self.t["bg"])
+        self.t = TEMAS[nombre]
+        self.configure(bg=self.t["fondo"])
         vivos = []
         for w, rol in self._widgets:
             try:
@@ -1091,7 +788,7 @@ class DialogoConfiguracion(tk.Toplevel):
         self._mostrar_pestana(self.pestana_actual)
         self._pintar_colores()
         self._refrescar_estados()
-        barra_titulo_oscura(_hwnd(self), nombre == "oscuro")
+        barra_titulo_oscura(hwnd_de(self), nombre == "oscuro")
 
     def _tema_deseado(self, preferido: str) -> str:
         """Resuelve 'sistema' consultando Windows cada pocos segundos."""
@@ -1191,7 +888,7 @@ class DialogoConfiguracion(tk.Toplevel):
         )
 
         def elegir() -> None:
-            _, codigo = colorchooser.askcolor(color=obtener(), parent=self, title="Color")
+            _, codigo = colorchooser.askcolor(color=obtener(), parent=self, title=tx("comun.color"))
             if codigo:
                 fijar(codigo.lower())
                 self._pintar_colores()
@@ -1211,7 +908,9 @@ class DialogoConfiguracion(tk.Toplevel):
         for i, nombre in enumerate(self.PESTANAS):
             marco = self._marco(cabecera)
             marco.grid(row=0, column=i, padx=(0, 4))
-            etiqueta = tk.Label(marco, text=nombre, font=FUENTE, padx=8, pady=4, cursor="hand2")
+            etiqueta = tk.Label(
+                marco, text=tx(f"pestana.{nombre}"), font=FUENTE, padx=8, pady=4, cursor="hand2",
+            )
             etiqueta.pack()
             linea = tk.Frame(marco, height=2)
             linea.pack(fill="x")
@@ -1226,31 +925,31 @@ class DialogoConfiguracion(tk.Toplevel):
         self.pestana_actual = nombre
         for n, (etiqueta, linea) in self.pestanas.items():
             activa = n == nombre
-            etiqueta.configure(bg=self.t["bg"], fg=self.t["fg"] if activa else self.t["tenue"])
-            linea.configure(bg=self.t["acento"] if activa else self.t["bg"])
+            etiqueta.configure(bg=self.t["fondo"], fg=self.t["texto"] if activa else self.t["texto_tenue"])
+            linea.configure(bg=self.t["acento"] if activa else self.t["fondo"])
         self.paginas[nombre].tkraise()
 
     # --------------------------------------------------------------- General
     def _pagina_general(self, p, inicio: str) -> None:
         c = self.cfg
         p.columnconfigure(1, weight=1)
-        self._lbl(p, "Hora de inicio").grid(row=0, column=0, sticky="w")
+        self._lbl(p, tx("general.inicio")).grid(row=0, column=0, sticky="w")
         self.entrada_inicio = self._entry(p, 10, inicio, justify="center")
         self.entrada_inicio.grid(row=0, column=1, sticky="e", pady=3)
-        self._lbl(p, "Trabajo efectivo (h:mm)").grid(row=1, column=0, sticky="w")
+        self._lbl(p, tx("general.duracion")).grid(row=1, column=0, sticky="w")
         self.entrada_duracion = self._entry(
             p, 10, formatear_hhmm(c["duracion_min"]), justify="center"
         )
         self.entrada_duracion.grid(row=1, column=1, sticky="e", pady=3)
 
-        fila = self._titulo(p, "Avance de la barra", 2)
+        fila = self._titulo(p, tx("general.avance"), 2)
         self.v_progreso = tk.StringVar(value=c["progreso"])
-        self._radio(p, "Real (ritmo constante)", self.v_progreso, "real").grid(
+        self._radio(p, tx("general.avance_real"), self.v_progreso, "real").grid(
             row=fila, column=0, columnspan=2, sticky="w"
         )
         fila += 1
         self._radio(
-            p, "Equilibrado (lento al principio, rápido al final)", self.v_progreso, "curva"
+            p, tx("general.avance_curva"), self.v_progreso, "curva"
         ).grid(row=fila, column=0, columnspan=2, sticky="w")
         fila += 1
         self.label_curva = self._lbl(p, "")
@@ -1268,22 +967,22 @@ class DialogoConfiguracion(tk.Toplevel):
         for i, nombre in enumerate(ORDEN_CURVAS):
             marcas.columnconfigure(i, weight=1)
             anclaje = "w" if i == 0 else ("e" if i == len(ORDEN_CURVAS) - 1 else "")
-            self._tema(tk.Label(marcas, text=nombre, font=("Segoe UI", 7)), "tenue").grid(
+            self._tema(tk.Label(marcas, text=tx(f"curva.{nombre}"), font=("Segoe UI", 7)), "tenue").grid(
                 row=0, column=i, sticky=anclaje
             )
         fila += 1
 
-        fila = self._titulo(p, "Al completar la jornada", fila)
+        fila = self._titulo(p, tx("general.completar"), fila)
         self.v_completar = tk.StringVar(value=c["al_completar"])
-        self._radio(p, "Celebrar y cerrar la barra", self.v_completar, "cerrar").grid(
+        self._radio(p, tx("general.completar_cerrar"), self.v_completar, "cerrar").grid(
             row=fila, column=0, columnspan=2, sticky="w"
         )
         fila += 1
         self._radio(
-            p, "Celebrar y seguir contando horas extra", self.v_completar, "extra"
+            p, tx("general.completar_extra"), self.v_completar, "extra"
         ).grid(row=fila, column=0, columnspan=2, sticky="w")
         fila += 1
-        self.label_extra = self._lbl(p, "Color de las horas extra")
+        self.label_extra = self._lbl(p, tx("general.color_extra"))
         self.label_extra.grid(row=fila, column=0, sticky="w", padx=(22, 0))
         self.boton_extra = self._boton_color(
             p, lambda: self.color_extra, lambda c_: setattr(self, "color_extra", c_)
@@ -1291,96 +990,93 @@ class DialogoConfiguracion(tk.Toplevel):
         self.boton_extra.grid(row=fila, column=1, sticky="e", pady=2)
         fila += 1
 
-        fila = self._titulo(p, "Inactividad", fila)
+        fila = self._titulo(p, tx("general.inactividad"), fila)
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=2, sticky="w")
         self.v_inactividad = tk.BooleanVar(value=c["inactividad"])
-        self._check(marco, "Descanso automático tras", self.v_inactividad).pack(side="left")
+        self._check(marco, tx("general.descanso_auto"), self.v_inactividad).pack(side="left")
         self.spin_inactividad = self._spin(marco, c["inactividad_min"], 1, 240)
         self.spin_inactividad.pack(side="left", padx=4)
-        self._lbl(marco, "min sin ratón ni teclado").pack(side="left")
+        self._lbl(marco, tx("general.descanso_auto_fin")).pack(side="left")
         fila += 1
         self._pista(
-            p, "Cuenta como descanso desde tu último movimiento. Si no lo era "
-               "(un vídeo, una reunión), se deshace desde el icono de la bandeja.",
+            p, tx("general.descanso_auto_pista"),
             fila, columnspan=2,
         )
 
     def _actualizar_etiqueta_curva(self, *_a) -> None:
         nombre = ORDEN_CURVAS[self.v_curva.get()]
-        self.label_curva.configure(text=f"Intensidad de la curva: {nombre}")
+        self.label_curva.configure(text=tx("general.intensidad", nombre=tx(f"curva.{nombre}")))
 
     # ----------------------------------------------------------------- Barra
     def _pagina_barra(self, p) -> None:
         c = self.cfg
-        fila = self._titulo(p, "Visibilidad", 0)
+        fila = self._titulo(p, tx("barra.visibilidad"), 0)
         self.v_visibilidad = tk.StringVar(value=c["visibilidad"])
-        self._radio(p, "Siempre visible", self.v_visibilidad, "siempre").grid(
+        self._radio(p, tx("barra.vis_siempre"), self.v_visibilidad, "siempre").grid(
             row=fila, column=0, columnspan=4, sticky="w"
         )
         fila += 1
-        self._radio(p, "Oculta; aparece al pasar el ratón por abajo",
+        self._radio(p, tx("barra.vis_auto"),
                     self.v_visibilidad, "auto").grid(row=fila, column=0, columnspan=4, sticky="w")
         fila += 1
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=4, sticky="w")
-        self._radio(marco, "Al pasar el ratón + asomar cada", self.v_visibilidad,
+        self._radio(marco, tx("barra.vis_asomar"), self.v_visibilidad,
                     "asomar").pack(side="left")
         self.spin_asomar_cada = self._spin(marco, c["asomar_cada_min"], 1, 240)
         self.spin_asomar_cada.pack(side="left", padx=4)
-        self._lbl(marco, "min durante").pack(side="left")
+        self._lbl(marco, tx("barra.vis_asomar_durante")).pack(side="left")
         self.spin_asomar_seg = self._spin(marco, c["asomar_seg"], 1, 120)
         self.spin_asomar_seg.pack(side="left", padx=4)
-        self._lbl(marco, "s").pack(side="left")
+        self._lbl(marco, tx("comun.s")).pack(side="left")
         fila += 1
         self.radio_vis_salto = self._radio(
-            p, "Al pasar el ratón + aparecer con cada salto", self.v_visibilidad, "salto"
+            p, tx("barra.vis_salto"), self.v_visibilidad, "salto"
         )
         self.radio_vis_salto.grid(row=fila, column=0, columnspan=4, sticky="w")
         fila += 1
         fila = self._pista(
-            p, "Aparece unos segundos antes de cada salto y se esconde al terminar. "
-               "Necesita el avance por saltos (pestaña Apariencia). Recomendado con "
-               "saltos largos, de 10 min o más: con rangos cortos aparecerá cada dos por tres.",
+            p, tx("barra.vis_salto_pista"),
             fila,
         )
 
-        fila = self._titulo(p, "Tamaño", fila)
+        fila = self._titulo(p, tx("barra.tamano"), fila)
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=4, sticky="w")
-        self._lbl(marco, "Altura").pack(side="left")
+        self._lbl(marco, tx("barra.altura")).pack(side="left")
         self.spin_altura = self._spin(marco, c["altura"], ALTURA_MIN, ALTURA_MAX, 3)
         self.spin_altura.pack(side="left", padx=4)
-        self._lbl(marco, "px").pack(side="left", padx=(0, 18))
+        self._lbl(marco, tx("comun.px")).pack(side="left", padx=(0, 18))
         self.v_marcas = tk.BooleanVar(value=c["marcas_hora"])
-        self._check(marco, "Marca por cada hora trabajada", self.v_marcas).pack(side="left")
+        self._check(marco, tx("barra.marcas"), self.v_marcas).pack(side="left")
         fila += 1
 
         self.v_estilo: dict[str, tk.StringVar] = {}
         self.v_paleta: dict[str, tk.StringVar] = {}
         self.botones_color: dict[tuple[str, str], tk.Button] = {}
-        etiquetas_estilo = list(ESTILOS_COLOR.values())
-        for modo, titulo in (("trabajo", "Color en trabajo"), ("descanso", "Color en descanso")):
-            fila = self._titulo(p, titulo, fila)
+        etiquetas_estilo = [tx(f"estilo.{e}") for e in ESTILOS_COLOR]
+        for modo in ("trabajo", "descanso"):
+            fila = self._titulo(p, tx(f"barra.color_{modo}"), fila)
             marco = self._marco(p)
             marco.grid(row=fila, column=0, columnspan=4, sticky="w")
-            self._lbl(marco, "Estilo").pack(side="left")
-            var = tk.StringVar(value=ESTILOS_COLOR[self.estilos[modo]["tipo"]])
+            self._lbl(marco, tx("barra.estilo")).pack(side="left")
+            var = tk.StringVar(value=tx(f"estilo.{self.estilos[modo]['tipo']}"))
             self.v_estilo[modo] = var
             self._desplegable(
                 marco, var, etiquetas_estilo, lambda m=modo: self._cambiar_estilo(m), 12
             ).pack(side="left", padx=(4, 14))
-            self._lbl(marco, "Paleta").pack(side="left")
-            var_p = tk.StringVar(value=SIN_PALETA)
+            self._lbl(marco, tx("barra.paleta")).pack(side="left")
+            var_p = tk.StringVar(value=tx("barra.elegir_paleta"))
             self.v_paleta[modo] = var_p
             self._desplegable(
-                marco, var_p, list(PALETAS), lambda m=modo: self._aplicar_paleta(m), 10
+                marco, var_p, [tx(f"paleta.{p_}") for p_ in PALETAS], lambda m=modo: self._aplicar_paleta(m), 10
             ).pack(side="left", padx=4)
             fila += 1
             marco = self._marco(p)
             marco.grid(row=fila, column=0, columnspan=4, sticky="w", pady=(4, 0))
             for n in ("c1", "c2"):
-                self._lbl(marco, "Color 1" if n == "c1" else "Color 2").pack(side="left")
+                self._lbl(marco, tx("barra.color_1") if n == "c1" else tx("barra.color_2")).pack(side="left")
                 boton = self._boton_color(
                     marco,
                     lambda m=modo, n=n: self.estilos[m][n],
@@ -1390,11 +1086,11 @@ class DialogoConfiguracion(tk.Toplevel):
                 self.botones_color[(modo, n)] = boton
             fila += 1
 
-        self._boton(p, "Restaurar colores", self._restaurar_colores).grid(
+        self._boton(p, tx("barra.restaurar"), self._restaurar_colores).grid(
             row=fila, column=0, sticky="w", pady=(10, 0)
         )
         fila += 1
-        fila = self._titulo(p, "Vista previa", fila)
+        fila = self._titulo(p, tx("barra.vista_previa"), fila)
         borde = self._linea(p)
         borde.grid(row=fila, column=0, columnspan=4, sticky="w")
         self.lienzo_previa = self._tema(
@@ -1404,26 +1100,27 @@ class DialogoConfiguracion(tk.Toplevel):
         self._item_previa = self.lienzo_previa.create_image(0, 0, anchor="nw")
 
     def _cambiar_estilo(self, modo: str) -> None:
-        inverso = {v: k for k, v in ESTILOS_COLOR.items()}
+        inverso = {tx(f"estilo.{e}"): e for e in ESTILOS_COLOR}
         self.estilos[modo]["tipo"] = inverso.get(self.v_estilo[modo].get(), "plano")
         self._pintar_colores()
 
     def _aplicar_paleta(self, modo: str) -> None:
-        nombre = self.v_paleta[modo].get()
-        if nombre in PALETAS:
-            c1, c2 = PALETAS[nombre]
+        ids = {tx(f"paleta.{p}"): p for p in PALETAS}
+        elegida = ids.get(self.v_paleta[modo].get())
+        if elegida:
+            c1, c2 = PALETAS[elegida]
             self.estilos[modo]["c1"], self.estilos[modo]["c2"] = c1, c2
             if self.estilos[modo]["tipo"] == "plano":
                 self.estilos[modo]["tipo"] = "degradado"
-                self.v_estilo[modo].set(ESTILOS_COLOR["degradado"])
-        self.v_paleta[modo].set(SIN_PALETA)
+                self.v_estilo[modo].set(tx("estilo.degradado"))
+        self.v_paleta[modo].set(tx("barra.elegir_paleta"))
         self._pintar_colores()
 
     def _restaurar_colores(self) -> None:
         base = config_por_defecto()
         for modo in ("trabajo", "descanso"):
             self.estilos[modo] = dict(base[f"estilo_{modo}"])
-            self.v_estilo[modo].set(ESTILOS_COLOR[self.estilos[modo]["tipo"]])
+            self.v_estilo[modo].set(tx(f"estilo.{self.estilos[modo]['tipo']}"))
         self.color_extra = base["color_extra"]
         self._pintar_colores()
 
@@ -1433,7 +1130,7 @@ class DialogoConfiguracion(tk.Toplevel):
             color = self.estilos[modo][n]
             if n == "c2" and self.estilos[modo]["tipo"] == "plano":
                 boton.configure(state="disabled", bg=t["boton"], text="—",
-                                disabledforeground=t["tenue"])
+                                disabledforeground=t["texto_tenue"])
             else:
                 boton.configure(state="normal", bg=color, activebackground=color,
                                 fg=color_contraste(color), text=color)
@@ -1445,13 +1142,11 @@ class DialogoConfiguracion(tk.Toplevel):
     # ---------------------------------------------------------------- Avisos
     def _pagina_avisos(self, p) -> None:
         c = self.cfg
-        t = self.t
         self.v_avisos = tk.BooleanVar(value=c["avisos"])
-        self._check(p, "Mostrar avisos de hito en una burbuja",
+        self._check(p, tx("avisos.mostrar_hitos"),
                     self.v_avisos).grid(row=0, column=0, columnspan=4, sticky="w", pady=(4, 0))
         fila = self._pista(
-            p, "Valor: 25 para un % de la jornada; 7:30 o 0:30 para tiempos. "
-               "Los % cuentan trabajo real, no lo que se ve con la curva.", 1,
+            p, tx("avisos.valor_pista"), 1,
         )
 
         marco = self._linea(p)
@@ -1470,7 +1165,7 @@ class DialogoConfiguracion(tk.Toplevel):
         )
         self.lienzo_hitos.pack(side="left", fill="both", expand=True, padx=1, pady=1)
         barra.pack(side="right", fill="y")
-        for i, texto in enumerate(("Tipo", "Valor", "Mensaje")):
+        for i, texto in enumerate((tx("avisos.col_tipo"), tx("avisos.col_valor"), tx("avisos.col_mensaje"))):
             self._lbl(self.interior, texto, tenue=True).grid(
                 row=0, column=i, sticky="w", padx=4, pady=(4, 2)
             )
@@ -1480,67 +1175,64 @@ class DialogoConfiguracion(tk.Toplevel):
 
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=4, sticky="w", pady=(6, 0))
-        self._boton(marco, "+ Añadir hito", lambda: self._anadir_fila_hito()).pack(side="left")
-        self._boton(marco, "Frases por defecto", self._hitos_por_defecto).pack(side="left", padx=6)
-        self._boton(marco, "Probar aviso", self._probar_aviso).pack(side="left")
+        self._boton(marco, tx("avisos.anadir"), lambda: self._anadir_fila_hito()).pack(side="left")
+        self._boton(marco, tx("avisos.por_defecto"), self._hitos_por_defecto).pack(side="left", padx=6)
+        self._boton(marco, tx("avisos.probar"), self._probar_aviso).pack(side="left")
         fila += 1
         fila = self._pista(
-            p, "Varias frases separadas con | → cada día sale una al azar.   "
-               "Variables: {restante} {trabajado} {salida} {porcentaje}", fila,
+            p, tx("avisos.frases_pista"), fila,
         )
 
-        fila = self._titulo(p, "Dónde y cuánto", fila)
+        fila = self._titulo(p, tx("avisos.donde"), fila)
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=4, sticky="w")
         self.v_aviso_posicion = tk.StringVar(value=c["aviso_posicion"])
-        self._lbl(marco, "Mostrar").pack(side="left", padx=(0, 6))
-        self._radio(marco, "Junto al cursor", self.v_aviso_posicion, "cursor").pack(side="left", padx=(0, 10))
-        self._radio(marco, "En la punta de la barra", self.v_aviso_posicion, "barra").pack(side="left")
+        self._lbl(marco, tx("avisos.mostrar")).pack(side="left", padx=(0, 6))
+        self._radio(marco, tx("avisos.en_cursor"), self.v_aviso_posicion, "cursor").pack(side="left", padx=(0, 10))
+        self._radio(marco, tx("avisos.en_barra"), self.v_aviso_posicion, "barra").pack(side="left")
         fila += 1
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=4, sticky="w")
         self.v_aviso_auto = tk.BooleanVar(value=c["aviso_segundos"] == 0)
-        self._lbl(marco, "Duración").pack(side="left", padx=(0, 6))
-        self._radio(marco, "Automática según el texto", self.v_aviso_auto, True).pack(side="left", padx=(0, 10))
-        self._radio(marco, "Fija", self.v_aviso_auto, False).pack(side="left")
+        self._lbl(marco, tx("avisos.duracion")).pack(side="left", padx=(0, 6))
+        self._radio(marco, tx("avisos.duracion_auto"), self.v_aviso_auto, True).pack(side="left", padx=(0, 10))
+        self._radio(marco, tx("avisos.duracion_fija"), self.v_aviso_auto, False).pack(side="left")
         self.spin_aviso_seg = self._spin(marco, c["aviso_segundos"] or 6, 2, 60)
         self.spin_aviso_seg.pack(side="left", padx=4)
-        self._lbl(marco, "s").pack(side="left")
+        self._lbl(marco, tx("comun.s")).pack(side="left")
         fila += 1
         fila = self._pista(
-            p, "Los avisos no se pueden pulsar: los clics pasan a la ventana de debajo. "
-               "Para quitar uno antes de tiempo, sacude el ratón a izquierda y derecha "
-               "(→ ← → ←). Automática: 4 s + 0,3 s por palabra, entre 5 y 10 s.",
+            p, tx("avisos.cerrar_pista"),
             fila,
         )
 
-        fila = self._titulo(p, "Comportamiento", fila)
+        fila = self._titulo(p, tx("avisos.comportamiento"), fila)
         self.v_no_molestar = tk.BooleanVar(value=c["no_molestar"])
         self._check(
-            p, "No molestar: aplazar avisos y celebración si hay algo a pantalla completa",
+            p, tx("avisos.no_molestar"),
             self.v_no_molestar,
         ).grid(row=fila, column=0, columnspan=4, sticky="w")
         fila += 1
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=4, sticky="w")
         self.v_descanso_largo = tk.BooleanVar(value=c["descanso_largo"])
-        self._check(marco, "Aviso de descanso largo tras", self.v_descanso_largo).pack(side="left")
+        self._check(marco, tx("avisos.descanso_largo"), self.v_descanso_largo).pack(side="left")
         self.spin_descanso_largo = self._spin(marco, c["descanso_largo_min"], 1, 480)
         self.spin_descanso_largo.pack(side="left", padx=4)
-        self._lbl(marco, "min").pack(side="left")
+        self._lbl(marco, tx("comun.min")).pack(side="left")
         fila += 1
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=4, sticky="w", pady=(2, 0))
-        self._lbl(marco, "Mensaje").pack(side="left", padx=(22, 6))
+        self._lbl(marco, tx("avisos.col_mensaje")).pack(side="left", padx=(22, 6))
         self.entrada_descanso_largo = self._entry(marco, 52, c["descanso_largo_msg"])
         self.entrada_descanso_largo.pack(side="left")
         fila += 1
-        self._pista(p, "Variable extra para este mensaje: {descanso}", fila)
+        self._pista(p, tx("avisos.descanso_largo_pista"), fila)
 
     def _anadir_fila_hito(self, hito: dict | None = None) -> None:
         hito = hito or {"tipo": "porcentaje", "valor": "", "mensaje": ""}
-        v_tipo = tk.StringVar(value=TIPOS_HITO[hito["tipo"]])
-        desplegable = self._desplegable(self.interior, v_tipo, list(TIPOS_HITO.values()), ancho=9)
+        v_tipo = tk.StringVar(value=tx(f"hito.{hito['tipo']}"))
+        desplegable = self._desplegable(self.interior, v_tipo, [tx(f"hito.{h}") for h in TIPOS_HITO], ancho=9)
         valor = self._entry(self.interior, 6, hito["valor"], justify="center")
         mensaje = self._entry(self.interior, 46, hito["mensaje"])
         fila: dict = {"tipo": v_tipo, "valor": valor, "mensaje": mensaje}
@@ -1593,54 +1285,52 @@ class DialogoConfiguracion(tk.Toplevel):
     # ----------------------------------------------------------- Celebración
     def _pagina_celebracion(self, p) -> None:
         c = self.cfg
-        fila = self._titulo(p, "Estilo de la celebración", 0)
+        fila = self._titulo(p, tx("celebracion.estilo"), 0)
         self.v_celebracion = tk.StringVar(value=c["celebracion"])
-        self._radio(p, "Emojis (lluvia de emojis, la clásica)", self.v_celebracion,
+        self._radio(p, tx("celebracion.emojis"), self.v_celebracion,
                     "emojis").grid(row=fila, column=0, columnspan=3, sticky="w")
         fila += 1
-        self._radio(p, "Emojis propios", self.v_celebracion, "emojis_propios").grid(
+        self._radio(p, tx("celebracion.emojis_propios"), self.v_celebracion, "emojis_propios").grid(
             row=fila, column=0, sticky="w"
         )
         self.entrada_emojis = self._entry(p, 34, c["emojis_propios"])
         self.entrada_emojis.grid(row=fila, column=1, sticky="w", padx=6, pady=2)
         fila += 1
-        self._radio(p, "Imagen PNG", self.v_celebracion, "imagen").grid(
+        self._radio(p, tx("celebracion.imagen"), self.v_celebracion, "imagen").grid(
             row=fila, column=0, sticky="w"
         )
         self.entrada_imagen = self._entry(p, 34, c["imagen_ruta"])
         self.entrada_imagen.grid(row=fila, column=1, sticky="w", padx=6, pady=2)
-        self._boton(p, "Examinar…", self._elegir_imagen).grid(row=fila, column=2, sticky="w")
+        self._boton(p, tx("celebracion.examinar"), self._elegir_imagen).grid(row=fila, column=2, sticky="w")
         fila += 1
-        self._radio(p, "Texto", self.v_celebracion, "texto").grid(row=fila, column=0, sticky="w")
+        self._radio(p, tx("celebracion.texto"), self.v_celebracion, "texto").grid(row=fila, column=0, sticky="w")
         self.entrada_texto = self._entry(p, 34, c["texto_celebracion"])
         self.entrada_texto.grid(row=fila, column=1, sticky="w", padx=6, pady=2)
         fila += 1
-        self._radio(p, "Minimalista (una burbuja discreta, donde salgan los avisos, con el texto de arriba)",
+        self._radio(p, tx("celebracion.minimalista"),
                     self.v_celebracion, "minimalista").grid(row=fila, column=0, columnspan=3, sticky="w")
         fila += 1
-        self._radio(p, "Ninguna", self.v_celebracion, "ninguna").grid(
+        self._radio(p, tx("celebracion.ninguna"), self.v_celebracion, "ninguna").grid(
             row=fila, column=0, columnspan=3, sticky="w"
         )
         fila += 1
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=3, sticky="w", pady=(10, 0))
-        self._lbl(marco, "Duración").pack(side="left")
+        self._lbl(marco, tx("celebracion.duracion")).pack(side="left")
         self.spin_segundos = self._spin(marco, c["segundos_celebracion"], 2, 60)
         self.spin_segundos.pack(side="left", padx=4)
-        self._lbl(marco, "s").pack(side="left", padx=(0, 18))
-        self._boton(marco, "Probar celebración", self._probar_celebracion).pack(side="left")
+        self._lbl(marco, tx("comun.s")).pack(side="left", padx=(0, 18))
+        self._boton(marco, tx("celebracion.probar"), self._probar_celebracion).pack(side="left")
         fila += 1
         self._pista(
-            p, "Emojis propios: escríbelos seguidos o separados por espacios. "
-               "Imagen: mejor un PNG con fondo transparente; se usa en varios tamaños. "
-               "Si la imagen no se puede abrir, se usa la lluvia de emojis.",
+            p, tx("celebracion.pista"),
             fila, columnspan=3,
         )
 
     def _elegir_imagen(self) -> None:
         ruta = filedialog.askopenfilename(
-            parent=self, title="Imagen para la celebración",
-            filetypes=[("Imágenes", "*.png *.gif *.jpg *.jpeg *.webp *.bmp"), ("Todos", "*.*")],
+            parent=self, title=tx("celebracion.elegir_imagen"),
+            filetypes=[(tx("celebracion.tipo_imagenes"), "*.png *.gif *.jpg *.jpeg *.webp *.bmp"), (tx("celebracion.tipo_todos"), "*.*")],
         )
         if ruta:
             self.entrada_imagen.delete(0, tk.END)
@@ -1655,32 +1345,25 @@ class DialogoConfiguracion(tk.Toplevel):
     # ------------------------------------------------------------ Apariencia
     def _pagina_apariencia(self, p) -> None:
         c = self.cfg
-        fila = self._titulo(p, "Tema de la aplicación", 0)
+        fila = self._titulo(p, tx("apariencia.tema_app"), 0)
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=4, sticky="w")
         self.v_tema_app = tk.StringVar(value=c["tema_app"])
-        for valor, texto in (("sistema", "Sistema"), ("claro", "Claro"), ("oscuro", "Oscuro")):
-            self._radio(marco, texto, self.v_tema_app, valor).pack(side="left", padx=(0, 12))
+        for valor in TEMAS_APP:
+            self._radio(marco, tx(f"tema_app.{valor}"), self.v_tema_app, valor).pack(side="left", padx=(0, 12))
         fila += 1
-        fila = self._pista(p, "Afecta a este diálogo, al tooltip y a los avisos. "
-                              "Se aplica al momento.", fila)
+        fila = self._pista(p, tx("apariencia.tema_app_pista"), fila)
 
-        fila = self._titulo(p, "Tema de la barra", fila)
+        fila = self._titulo(p, tx("apariencia.tema_barra"), fila)
         self.v_tema_barra = tk.StringVar(value=c["tema_barra"])
-        for valor, texto in (
-            ("app", "Igual que la app"),
-            ("sistema", "Sistema (sigue a la barra de tareas de Windows)"),
-            ("claro", "Claro"),
-            ("oscuro", "Oscuro (colores un poco atenuados)"),
-            ("ninguno", "Sin tema (colores tal cual, como en la v1)"),
-        ):
-            self._radio(p, texto, self.v_tema_barra, valor).grid(
+        for valor in TEMAS_BARRA:
+            self._radio(p, tx(f"tema_barra.{valor}"), self.v_tema_barra, valor).grid(
                 row=fila, column=0, columnspan=4, sticky="w"
             )
             fila += 1
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=4, sticky="w", pady=(4, 0))
-        self._lbl(marco, "Atenuación en oscuro").pack(side="left")
+        self._lbl(marco, tx("apariencia.atenuacion")).pack(side="left")
         self.v_atenuacion = tk.IntVar(value=c["atenuacion"])
         self._escala(marco, 0, 40, self.v_atenuacion, self._actualizar_etiqueta_atenuacion,
                      largo=180).pack(side="left", padx=8)
@@ -1688,86 +1371,82 @@ class DialogoConfiguracion(tk.Toplevel):
         self.label_atenuacion.pack(side="left")
         fila += 1
 
-        fila = self._titulo(p, "Brillo de la punta", fila)
+        fila = self._titulo(p, tx("apariencia.brillo"), fila)
         self.v_brillo = tk.BooleanVar(value=c["brillo"])
-        self._check(p, "Brillo al avanzar (estela tipo cometa)", self.v_brillo).grid(
+        self._check(p, tx("apariencia.brillo_activo"), self.v_brillo).grid(
             row=fila, column=0, columnspan=4, sticky="w"
         )
         fila += 1
         self.v_brillo_modo = tk.StringVar(value=c["brillo_modo"])
         self.radios_brillo = []
-        r = self._radio(p, "Continuo (en cada píxel que avanza)", self.v_brillo_modo, "continuo")
+        r = self._radio(p, tx("apariencia.brillo_continuo"), self.v_brillo_modo, "continuo")
         r.grid(row=fila, column=0, columnspan=4, sticky="w", padx=(22, 0))
         self.radios_brillo.append(r)
         fila += 1
         self.spins_brillo = {}
-        for modo, desde, hasta, unidad, cmin, cmax in (
-            ("pixeles", 1, 2000, "píxeles", "brillo_px_min", "brillo_px_max"),
-            ("minutos", 1, 240, "minutos", "brillo_min_min", "brillo_min_max"),
+        for modo, desde, hasta, cmin, cmax in (
+            ("pixeles", 1, 2000, "brillo_px_min", "brillo_px_max"),
+            ("minutos", 1, 240, "brillo_min_min", "brillo_min_max"),
         ):
             marco = self._marco(p)
             marco.grid(row=fila, column=0, columnspan=4, sticky="w", padx=(22, 0))
-            r = self._radio(marco, "Cada", self.v_brillo_modo, modo)
+            r = self._radio(marco, tx("apariencia.cada"), self.v_brillo_modo, modo)
             r.pack(side="left")
             self.radios_brillo.append(r)
             s1 = self._spin(marco, c[cmin], desde, hasta, 5)
             s1.pack(side="left", padx=4)
-            self._lbl(marco, "a").pack(side="left")
+            self._lbl(marco, tx("apariencia.a")).pack(side="left")
             s2 = self._spin(marco, c[cmax], desde, hasta, 5)
             s2.pack(side="left", padx=4)
-            self._lbl(marco, unidad).pack(side="left")
+            self._lbl(marco, tx(f"unidad.{modo}")).pack(side="left")
             self.spins_brillo[modo] = (s1, s2)
             fila += 1
         self.v_saltos = tk.BooleanVar(value=c["saltos"])
         self.check_saltos = self._check(
-            p, "Avance por saltos: la barra espera y avanza de golpe con cada destello",
+            p, tx("apariencia.saltos"),
             self.v_saltos,
         )
         self.check_saltos.grid(row=fila, column=0, columnspan=4, sticky="w", padx=(22, 0), pady=(4, 0))
         fila += 1
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=4, sticky="w", padx=(44, 0))
-        self.label_preaviso = self._lbl(marco, "Preaviso: la cabeza brilla")
+        self.label_preaviso = self._lbl(marco, tx("apariencia.preaviso"))
         self.label_preaviso.pack(side="left")
         self.spin_preaviso = self._spin(marco, c["preaviso_s"], 0, 5, 3)
         self.spin_preaviso.pack(side="left", padx=4)
-        self.label_preaviso2 = self._lbl(marco, "s antes de saltar")
+        self.label_preaviso2 = self._lbl(marco, tx("apariencia.preaviso_fin"))
         self.label_preaviso2.pack(side="left")
         fila += 1
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=4, sticky="w", padx=(44, 0))
-        self.label_recta = self._lbl(marco, "Recta final: avance normal los últimos")
+        self.label_recta = self._lbl(marco, tx("apariencia.recta"))
         self.label_recta.pack(side="left")
         self.spin_recta = self._spin(marco, c["recta_final_min"], 0, 120, 4)
         self.spin_recta.pack(side="left", padx=4)
-        self.label_recta2 = self._lbl(marco, "min (0 = nunca)")
+        self.label_recta2 = self._lbl(marco, tx("apariencia.recta_fin"))
         self.label_recta2.pack(side="left")
         fila += 1
-        self._pista(p, "Con dos valores distintos, cada pulso elige uno al azar dentro "
-                       "de ese rango. Con dos iguales, el intervalo es fijo. "
-                       "Los saltos necesitan «Cada … píxeles» o «Cada … minutos»; cuanto "
-                       "más tiempo se acumula, más rápido corre la punta.", fila)
+        self._pista(p, tx("apariencia.brillo_pista"), fila)
 
     def _actualizar_etiqueta_atenuacion(self, *_a) -> None:
-        self.label_atenuacion.configure(text=f"{self.v_atenuacion.get()} %")
+        self.label_atenuacion.configure(text=tx("comun.porcentaje", valor=self.v_atenuacion.get()))
 
     # ------------------------------------------------------------------- pie
     def _construir_pie(self) -> None:
-        t = self.t
         self._linea(self).grid(row=3, column=0, sticky="we", pady=(12, 8))
         pie = self._marco(self)
         pie.grid(row=4, column=0, sticky="we")
         pie.columnconfigure(1, weight=1)
         self.v_recordar = tk.BooleanVar(value=False)
-        self._check(pie, "Recordar esta configuración para los próximos días",
+        self._check(pie, tx("pie.recordar"),
                     self.v_recordar, cmd=lambda: None).grid(row=0, column=0, columnspan=4, sticky="w")
         self.aviso = self._tema(tk.Label(pie, text="", font=FUENTE), "aviso")
         self.aviso.grid(row=1, column=0, columnspan=4, sticky="w")
-        self._lbl(pie, f"v{VERSION}", tenue=True).grid(row=2, column=0, sticky="w", pady=(8, 0))
-        self._boton(pie, "Cancelar", self._cancelar, 10).grid(
+        self._lbl(pie, tx("app.version", version=VERSION), tenue=True).grid(row=2, column=0, sticky="w", pady=(8, 0))
+        self._boton(pie, tx("comun.cancelar"), self._cancelar, 10).grid(
             row=2, column=2, sticky="e", padx=(0, 6), pady=(8, 0)
         )
-        self._boton(pie, "Aceptar", self._aceptar, 10, principal=True).grid(
+        self._boton(pie, tx("comun.aceptar"), self._aceptar, 10, principal=True).grid(
             row=2, column=3, sticky="e", pady=(8, 0)
         )
 
@@ -1781,11 +1460,11 @@ class DialogoConfiguracion(tk.Toplevel):
 
         curva = self.v_progreso.get() == "curva"
         estado(self.deslizador, curva)
-        self.label_curva.configure(fg=self.t["fg"] if curva else self.t["tenue"])
+        self.label_curva.configure(fg=self.t["texto"] if curva else self.t["texto_tenue"])
 
         extra = self.v_completar.get() == "extra"
         estado(self.boton_extra, extra)
-        self.label_extra.configure(fg=self.t["fg"] if extra else self.t["tenue"])
+        self.label_extra.configure(fg=self.t["texto"] if extra else self.t["texto_tenue"])
 
         estado(self.spin_inactividad, self.v_inactividad.get())
         asomar = self.v_visibilidad.get() == "asomar"
@@ -1806,7 +1485,7 @@ class DialogoConfiguracion(tk.Toplevel):
         for w in (self.spin_preaviso, self.spin_recta):
             estado(w, saltos)
         for w in (self.label_preaviso, self.label_preaviso2, self.label_recta, self.label_recta2):
-            w.configure(fg=self.t["fg"] if saltos else self.t["tenue"])
+            w.configure(fg=self.t["texto"] if saltos else self.t["texto_tenue"])
         estado(self.radio_vis_salto, saltos)
         if not saltos and self.v_visibilidad.get() == "salto":
             self.v_visibilidad.set("auto")      # sin saltos no hay con qué aparecer
@@ -1824,14 +1503,14 @@ class DialogoConfiguracion(tk.Toplevel):
             if not (0 <= hi < 24 and 0 <= mi < 60):
                 raise ValueError
         except ValueError:
-            errores.append(("Hora de inicio no válida. Usa 9 o 9:30.", "General"))
+            errores.append((tx("error.inicio"), "general"))
         try:
             duracion = minutos_hhmm(self.entrada_duracion.get())
             if not 0 < duracion <= 24 * 60:
                 raise ValueError
             c["duracion_min"] = duracion
         except ValueError:
-            errores.append(("Duración no válida. Usa 8 o 8:30.", "General"))
+            errores.append((tx("error.duracion"), "general"))
 
         c["progreso"] = self.v_progreso.get()
         c["curva"] = ORDEN_CURVAS[self.v_curva.get()]
@@ -1849,7 +1528,7 @@ class DialogoConfiguracion(tk.Toplevel):
         c["estilo_descanso"] = dict(self.estilos["descanso"])
 
         c["avisos"] = bool(self.v_avisos.get())
-        inverso = {v: k for k, v in TIPOS_HITO.items()}
+        inverso = {tx(f"hito.{h}"): h for h in TIPOS_HITO}
         hitos = []
         for fila in self.filas_hitos:
             tipo = inverso.get(fila["tipo"].get(), "porcentaje")
@@ -1859,8 +1538,8 @@ class DialogoConfiguracion(tk.Toplevel):
                 continue                    # filas vacías: se ignoran
             if not valor_hito_valido(tipo, valor):
                 errores.append((
-                    f"Hito no válido: «{valor or 'vacío'}». Usa 25 para % o 0:30 para tiempos.",
-                    "Avisos",
+                    tx("error.hito", valor=valor or tx("error.hito_vacio")),
+                    "avisos",
                 ))
                 continue
             hitos.append({"tipo": tipo, "valor": valor, "mensaje": mensaje})
@@ -1876,9 +1555,9 @@ class DialogoConfiguracion(tk.Toplevel):
         c["texto_celebracion"] = self.entrada_texto.get()
         c["segundos_celebracion"] = self.spin_segundos.var.get()
         if c["celebracion"] == "imagen" and not os.path.isfile(c["imagen_ruta"]):
-            errores.append(("No encuentro la imagen de la celebración.", "Celebración"))
+            errores.append((tx("error.imagen"), "celebracion"))
         if c["celebracion"] == "emojis_propios" and not separar_emojis(c["emojis_propios"]):
-            errores.append(("Escribe al menos un emoji propio.", "Celebración"))
+            errores.append((tx("error.emojis"), "celebracion"))
 
         c["tema_app"] = self.v_tema_app.get()
         c["tema_barra"] = self.v_tema_barra.get()
@@ -1948,7 +1627,7 @@ class DialogoConfiguracion(tk.Toplevel):
             brillo = envolvente_brillo(ciclo) if v["brillo"] else 0.0
         marcas = [int(ancho * k / 8.5) for k in range(1, 9)] if v["marcas_hora"] else []
         img = self.pintor.pintar(
-            ancho, alto, FONDO_BARRA[tema], recortar_segmentos(
+            ancho, alto, fondo_barra(tema), recortar_segmentos(
                 [(0, a, et), (a, b, ed), (b, int(ancho * 0.78), et)], borde
             ),
             0.6, ahora, brillo, borde, marcas, estela,
@@ -2065,10 +1744,9 @@ class BarraJornada:
     def _calcular_geometria(self) -> None:
         if PEGADA_AL_BORDE_FISICO:
             self.x = 0
-            self.ancho = user32.GetSystemMetrics(SM_CXSCREEN)
-            self.base_y = user32.GetSystemMetrics(SM_CYSCREEN)
+            self.ancho, self.base_y = tamano_pantalla()
         else:
-            r = _area_trabajo()
+            r = area_trabajo()
             self.x = r.left
             self.ancho = r.right - r.left
             self.base_y = r.bottom
@@ -2197,7 +1875,7 @@ class BarraJornada:
     def _probar_aviso(self, cfg: dict) -> None:
         self.cfg["aviso_posicion"] = cfg["aviso_posicion"]
         self.cfg["aviso_segundos"] = cfg["aviso_segundos"]
-        mensaje = cfg["hitos"][0]["mensaje"] if cfg["hitos"] else "Así se verán los avisos."
+        mensaje = cfg["hitos"][0]["mensaje"] if cfg["hitos"] else tx("aviso.prueba")
         self.burbujas.encolar(
             self._formatear_mensaje(mensaje), urgente=True, respetar_no_molestar=False
         )
@@ -2214,7 +1892,7 @@ class BarraJornada:
         self.tema_ui, self.tema_barra = ui, barra
         self.pintor.limpiar()
         if hasattr(self, "lienzo"):
-            self.lienzo.configure(bg=FONDO_BARRA[barra])
+            self.lienzo.configure(bg=fondo_barra(barra))
             self._recalcular()
             self._despertar_render()
         if hasattr(self, "etiqueta"):
@@ -2241,14 +1919,14 @@ class BarraJornada:
         )
         self.lienzo = tk.Canvas(
             self.ventana, width=self.ancho, height=self.altura,
-            bg=FONDO_BARRA[self.tema_barra], highlightthickness=0, bd=0,
+            bg=fondo_barra(self.tema_barra), highlightthickness=0, bd=0,
         )
         self.lienzo.pack(fill="both", expand=True)
         self._item_barra = self.lienzo.create_image(0, 0, anchor="nw")
         self.ventana.update_idletasks()
-        self.hwnd_barra = _hwnd(self.ventana)
-        _aplicar_estilos(self.hwnd_barra, click_through=True)
-        _forzar_topmost(self.hwnd_barra)
+        self.hwnd_barra = hwnd_de(self.ventana)
+        aplicar_estilos(self.hwnd_barra, click_through=True)
+        forzar_topmost(self.hwnd_barra)
         self.altura_visible = self.altura
 
     def _fijar_altura(self, altura: int) -> None:
@@ -2266,7 +1944,7 @@ class BarraJornada:
             self.ventana.geometry(f"{self.ancho}x{altura}+{self.x}+{self.base_y - altura}")
         except tk.TclError:
             return
-        _forzar_topmost(self.hwnd_barra)
+        forzar_topmost(self.hwnd_barra)
         self._despertar_render()
 
     def _animar_altura(self, destino: int) -> None:
@@ -2438,7 +2116,7 @@ class BarraJornada:
             segmentos = recortar_segmentos(segmentos, self.px_borde)
         estela = int(BRILLO_ANCHO * ESTELA_SALTO) if self._salto is not None else BRILLO_ANCHO
         img = self.pintor.pintar(
-            self.ancho, self.altura, FONDO_BARRA[self.tema_barra], segmentos,
+            self.ancho, self.altura, fondo_barra(self.tema_barra), segmentos,
             self.progreso_real, ahora, brillo, self.px_borde, self.marcas, estela,
         )
         self._foto = ImageTk.PhotoImage(img)
@@ -2627,8 +2305,7 @@ class BarraJornada:
                 self._actualizar_icono()
                 self._actualizar_menu()
                 self._avisar(
-                    f"He contado {formatear_corto(contado)} "
-                    "como descanso. Si no lo era, deshazlo desde la bandeja."
+                    tx("aviso.descanso_contado", tiempo=formatear_corto(contado))
                 )
             return
 
@@ -2654,7 +2331,7 @@ class BarraJornada:
         self._despertar_render()
         self._actualizar_icono()
         self._actualizar_menu()
-        self._avisar("Descanso automático deshecho: ese rato cuenta como trabajo.",
+        self._avisar(tx("aviso.descanso_deshecho"),
                      respetar=False)
 
     # ------------------------------------------------------------------ avisos
@@ -2724,13 +2401,13 @@ class BarraJornada:
         if not self.diagnostico_activo or not burbuja.existe():
             return
         datos = {
-            "dpi_modo": MODO_DPI,
+            "dpi_modo": winapi.MODO_DPI,
             "modo_aviso": burbuja.modo,
             "barra_pedida": [self.x, self.base_y - self.altura, self.ancho, self.altura],
             "px_borde": self.px_borde,
             "px_real": self.px_real,
             "punta_calculada": list(self.punta_en_pantalla()),
-            "cursor": list(_posicion_cursor()),
+            "cursor": list(posicion_cursor()),
             "punta_colita": list(burbuja.punta_pantalla),
         }
         if hasattr(self, "hwnd_barra"):
@@ -2750,17 +2427,17 @@ class BarraJornada:
         self.tooltip = tk.Toplevel(self.root)
         self.tooltip.overrideredirect(True)
         self.tooltip.attributes("-topmost", True)
-        self.etiqueta = tk.Label(self.tooltip, text="", font=("Segoe UI", 9), padx=8, pady=4)
+        self.etiqueta = tk.Label(self.tooltip, text="", font=FUENTE, padx=8, pady=4)
         self.etiqueta.pack()
         self._estilizar_tooltip()
         self.tooltip.update_idletasks()
-        _aplicar_estilos(_hwnd(self.tooltip), click_through=True)
+        aplicar_estilos(hwnd_de(self.tooltip), click_through=True)
         self.tooltip.withdraw()
         self.tooltip_visible = False
 
     def _estilizar_tooltip(self) -> None:
-        t = TEMAS_UI[self.tema_ui]
-        self.etiqueta.configure(bg=t["tooltip_bg"], fg=t["tooltip_fg"])
+        t = TEMAS[self.tema_ui]
+        self.etiqueta.configure(bg=t["tooltip_fondo"], fg=t["tooltip_texto"])
 
     def _texto_tooltip(self) -> str:
         return self.jornada.texto_tooltip(datetime.now(), self.objetivo)
@@ -2771,7 +2448,7 @@ class BarraJornada:
     # ------------------------------------------------------------------ hover
     def _bucle_hover(self) -> None:
         try:
-            x, y = _posicion_cursor()
+            x, y = posicion_cursor()
             ahora = time.monotonic()
             en_zona = (
                 self.base_y - max(self.altura, ZONA_DETECCION) - 1 <= y < self.base_y + 1
@@ -2796,7 +2473,7 @@ class BarraJornada:
                 px = min(max(self.x, x - ancho_tt // 2), self.x + self.ancho - ancho_tt)
                 py = self.base_y - self.altura - alto_tt - 6
                 self.tooltip.geometry(f"+{px}+{py}")
-                _forzar_topmost(_hwnd(self.tooltip))
+                forzar_topmost(hwnd_de(self.tooltip))
         finally:
             self.root.after(INTERVALO_HOVER_MS, self._bucle_hover)
 
@@ -2847,8 +2524,8 @@ class BarraJornada:
         except tk.TclError:
             return
         if self.altura_visible > 0:
-            _aplicar_estilos(self.hwnd_barra, click_through=True)
-            _forzar_topmost(self.hwnd_barra)
+            aplicar_estilos(self.hwnd_barra, click_through=True)
+            forzar_topmost(self.hwnd_barra)
         self.root.after(INTERVALO_TOPMOST_MS, self._bucle_topmost)
 
     # ------------------------------------------------------------------ final
@@ -2870,7 +2547,7 @@ class BarraJornada:
                     self._resumen_jornada(), self.tema_ui,
                 )
             elif tipo == "minimalista":
-                texto = cfg["texto_celebracion"].strip() or "¡Jornada completada!"
+                texto = cfg["texto_celebracion"].strip() or tx("fabrica.celebracion")
                 self.burbujas.encolar(
                     f"{texto}\n{self._resumen_jornada()}",
                     segundos=max(4, min(segundos, 10)),
@@ -2933,23 +2610,23 @@ class BarraJornada:
 
     def _iniciar_bandeja(self) -> None:
         menu = pystray.Menu(
-            pystray.MenuItem("Cambiar modo", self._accion(self._alternar_modo), default=True),
-            pystray.MenuItem("Configurar", self._accion(self._pedir_configuracion)),
+            pystray.MenuItem(tx("bandeja.cambiar_modo"), self._accion(self._alternar_modo), default=True),
+            pystray.MenuItem(tx("bandeja.configurar"), self._accion(self._pedir_configuracion)),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
-                "Probar celebración",
+                tx("bandeja.probar_celebracion"),
                 self._accion(lambda: self._lanzar_celebracion(self.cfg, lambda: None)),
             ),
             pystray.MenuItem(
-                "Silenciar avisos hoy", self._accion(self._alternar_silencio),
+                tx("bandeja.silenciar"), self._accion(self._alternar_silencio),
                 checked=lambda _item: self.jornada.silenciado,
             ),
             pystray.MenuItem(
-                "Deshacer descanso automático", self._accion(self._deshacer_descanso_auto),
+                tx("bandeja.deshacer_descanso"), self._accion(self._deshacer_descanso_auto),
                 enabled=lambda _item: self.jornada.descanso_auto is not None,
             ),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Terminar", self._accion(self._terminar)),
+            pystray.MenuItem(tx("bandeja.terminar"), self._accion(self._terminar)),
         )
         self.icono = pystray.Icon("barra_jornada", self._imagen_icono(), "Jornada", menu)
         threading.Thread(target=self.icono.run, daemon=True).start()
@@ -2967,7 +2644,7 @@ class BarraJornada:
         self._guardar_estado()
         self._actualizar_menu()
         self._avisar(
-            "Avisos en silencio hasta mañana." if self.jornada.silenciado else "Avisos activados de nuevo.",
+            tx("aviso.silencio_si") if self.jornada.silenciado else tx("aviso.silencio_no"),
             respetar=False,
         )
 
