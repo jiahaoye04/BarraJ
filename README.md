@@ -1,6 +1,6 @@
 # BarraJ
 
-![Versión](https://img.shields.io/badge/versi%C3%B3n-2.1.0-2f81f7)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-2.1.1-2f81f7)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows%2011-555555)
 ![Dependencias](https://img.shields.io/badge/dependencias-pystray%20%C2%B7%20pillow-2e8b57)
@@ -24,6 +24,9 @@ puede pulsar ni estorba: los clics la atraviesan.
 > Los saltos llegan con **preaviso**, para que te dé tiempo a mirar. Hay una
 > **recta final** sin saltos, un modo para **aparecer con cada salto**, y la
 > burbuja de la barra ya **apunta a la punta**.
+>
+> **2.1.1:** la sacudida ya no tiene que ser larga. Un zigzag corto y rápido
+> cierra el aviso al instante.
 >
 > [Leer las notas de la versión →](docs/notas-de-version/2.1.0.md) ·
 > [Novedades de la 2.0 →](docs/notas-de-version/2.0.0.md)
@@ -208,7 +211,8 @@ Una burbuja te avisa cuando llegas a un punto que tú eliges. De serie aparece
 - **Te sigue con suavidad.** Si mueves un poco el ratón, solo se mueve la
   colita, que siempre te señala; si te alejas, la burbuja te persigue.
 - **No se puede pulsar**: tus clics pasan siempre a la ventana de debajo.
-- **Para quitarla, sacude el ratón** a izquierda y derecha (→ ← → ←).
+- **Para quitarla, sacude el ratón**: un zigzag corto y rápido a izquierda
+  y derecha (→ ← →) basta, y desaparece al instante.
 - **Dura lo que tarda en leerse**: 4 s + 0,3 s por palabra, entre 5 y 10 s.
   También se puede fijar un tiempo.
 
@@ -379,7 +383,8 @@ Se escriben de forma segura: un apagado brusco no los deja a medias.
 
 | Versión | Fecha | Lo principal |
 |---------|-------|--------------|
-| **2.1.0** | 2026-11-19 | Avisos junto al cursor, cierre con sacudida, saltos con preaviso, recta final · [notas](docs/notas-de-version/2.1.0.md) |
+| **2.1.1** | 2026-12-04 | La sacudida cierra al instante con un zigzag corto · [notas](docs/notas-de-version/2.1.1.md) |
+| 2.1.0 | 2026-11-19 | Avisos junto al cursor, cierre con sacudida, saltos con preaviso, recta final · [notas](docs/notas-de-version/2.1.0.md) |
 | 2.0.0 | 2026-11-18 | Avisos de hito, avance por saltos, estilos de color, temas, celebraciones · [notas](docs/notas-de-version/2.0.0.md) |
 | 1.2.1 | 2026-11-05 | Arreglo del lanzador y requisitos en el README |
 | 1.2.0 | 2026-10-29 | Avance equilibrado y brillo en la punta |
