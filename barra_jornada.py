@@ -34,7 +34,7 @@ import sys
 import threading
 import time
 from ctypes import wintypes
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import tkinter as tk
 from tkinter import colorchooser, filedialog
@@ -42,38 +42,37 @@ from tkinter import colorchooser, filedialog
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 import pystray
 
+from barraj import estado, rutas, tiempo
+from barraj.animacion import (
+    BRILLO_ATAQUE, BRILLO_CAIDA, BRILLO_MANTENER, SALTO_BASE_S, duracion_aviso, duracion_salto,
+    envolvente_brillo, escala_pop, respiracion, suavizar_salida,
+)
+from barraj.color import color_contraste, estilo_para_tema, hex_a_rgb
+from barraj.config import (
+    ALTURA_MAX, ALTURA_MIN, ESTILOS_COLOR, HITOS_DEF, TIPOS_HITO, cargar_preferencias,
+    config_por_defecto, entero, guardar_preferencias, normalizar_config,
+)
+from barraj.emojis import EMOJIS_DEF, separar_emojis
+from barraj.estado import Jornada
+from barraj.pintor import BRILLO_ANCHO, PintorBarra, recortar_segmentos
+from barraj.tiempo import (
+    ORDEN_CURVAS, clave_hito, curva_recomendada, formatear_corto, formatear_hhmm, minutos_hhmm,
+    parsear_hhmm, valor_hito_valido,
+)
+from barraj.version import NOMBRE_APP, VERSION
+from barraj.zigzag import ZIGZAG_MUESTREO_S, DetectorZigzag
+
 try:
     import winreg
 except ImportError:          # fuera de Windows (solo para pruebas)
     winreg = None
 
-VERSION = "2.1.1"
-NOMBRE_APP = "Barra de jornada"
 
 # --------------------------------------------------------------------------
 # Valores de fábrica
 # --------------------------------------------------------------------------
-DURACION_POR_DEFECTO = "8:30"
-COLOR_TRABAJO_DEF = "#2f81f7"       # azul
-COLOR_TRABAJO2_DEF = "#a371f7"      # violeta (segundo color de degradados)
-COLOR_DESCANSO_DEF = "#2ea043"      # verde
-COLOR_DESCANSO2_DEF = "#56d4dd"     # turquesa
-COLOR_EXTRA_DEF = "#d29922"         # ámbar para horas extra
 
-ALTURA_DEF = 4
-ALTURA_MIN, ALTURA_MAX = 2, 8
 
-# Progreso: "real" = ritmo constante; "curva" = primeras horas lentas.
-CURVAS = {"Lineal": 1.0, "Suave": 1.35, "Media": 1.7, "Fuerte": 2.3}
-ORDEN_CURVAS = ["Lineal", "Suave", "Media", "Fuerte"]
-CURVA_INTENSIDAD_DEF = 1.7
-
-ESTILOS_COLOR = {
-    "plano": "Plano",
-    "degradado": "Degradado",
-    "cambiante": "Cambiante",
-    "movimiento": "En movimiento",
-}
 PALETAS = {                          # nombre -> (color 1, color 2)
     "Océano": ("#2f81f7", "#39c5cf"),
     "Atardecer": ("#ff7b54", "#c13c8e"),
@@ -84,44 +83,7 @@ PALETAS = {                          # nombre -> (color 1, color 2)
     "Lavanda": ("#8957e5", "#d2a8ff"),
     "Grafito": ("#6e7681", "#c9d1d9"),
 }
-PERIODO_MOVIMIENTO = 8.0            # s que tarda el degradado en dar una vuelta
 
-VISIBILIDADES = ("siempre", "auto", "asomar", "salto")
-POSICIONES_AVISO = ("cursor", "barra")
-TEMAS_APP = ("sistema", "claro", "oscuro")
-TEMAS_BARRA = ("app", "sistema", "claro", "oscuro", "ninguno")
-MODOS_BRILLO = ("continuo", "pixeles", "minutos")
-CELEBRACIONES = ("emojis", "emojis_propios", "imagen", "texto", "minimalista", "ninguna")
-TIPOS_HITO = {"porcentaje": "% jornada", "trabajado": "Trabajado", "restante": "Restante"}
-
-HITOS_DEF = [
-    {"tipo": "porcentaje", "valor": "25",
-     "mensaje": "Primer cuarto hecho. Buen ritmo. | 25 % fuera. Arrancada sólida."},
-    {"tipo": "porcentaje", "valor": "33",
-     "mensaje": "Un tercio despachado. Lo más pesado ya está rodando."},
-    {"tipo": "porcentaje", "valor": "50",
-     "mensaje": "Ecuador de la jornada. De aquí en adelante, cuesta abajo. | "
-                "Mitad hecha. La otra mitad ya te conoce."},
-    {"tipo": "porcentaje", "valor": "75",
-     "mensaje": "Tres cuartos. Ya se ve la salida desde aquí."},
-    {"tipo": "restante", "valor": "0:30",
-     "mensaje": "Media hora y libre. Ve cerrando frentes."},
-    {"tipo": "restante", "valor": "0:10",
-     "mensaje": "10 minutos. Guarda, commit y respira. Sales a las {salida}."},
-]
-
-# Brillo de la punta
-BRILLO_ANCHO = 56                   # px de estela detrás de la punta
-BRILLO_HALO = 6                     # px de halo por delante de la punta
-BRILLO_ATAQUE = 0.25                # s de encendido
-BRILLO_MANTENER = 0.35              # s a plena intensidad
-BRILLO_CAIDA = 1.6                  # s de apagado
-
-# Avance por saltos: la duración crece con la raíz del tiempo acumulado, así
-# un salto de 30 min dura más que uno de 5 min pero también corre más rápido.
-SALTO_BASE_S = 0.6                  # duración de un salto de SALTO_REF_S
-SALTO_REF_S = 300                   # 5 minutos acumulados
-SALTO_MIN_S, SALTO_MAX_S = 0.25, 3.0
 
 # False -> pegada al borde superior de la barra de tareas (recomendado).
 PEGADA_AL_BORDE_FISICO = False
@@ -132,12 +94,7 @@ SEGUNDOS_PERMANENCIA = 5.0
 ZONA_DETECCION = 3
 PASO_ANIMACION_MS = 25
 
-# Avance por saltos: preaviso y aparición
-PREAVISO_DEF = 2                    # s con la cabeza encendida antes de saltar
-RECTA_FINAL_DEF = 10                # min finales en los que se avanza sin saltos
 APARICION_PREVIA_S = 2.0            # "Aparecer con cada salto": margen antes del preaviso
-RESPIRACION_PERIODO = 0.9           # s por ciclo de "respiración" durante el preaviso
-RESPIRACION_MINIMO = 0.65           # intensidad mínima de la respiración
 ESTELA_SALTO = 1.6                  # la estela es más larga en preaviso y salto
 
 # Burbujas de aviso
@@ -154,24 +111,10 @@ BURBUJA_SOBRE_CURSOR = 6            # la punta queda 6 px por encima del puntero
 BURBUJA_BAJO_CURSOR = 24            # …o 24 px por debajo (bajo la flecha) si no cabe arriba
 INTERVALO_BURBUJA_MS = 16           # ~60 fps mientras hay burbuja
 POP_MS = 160                        # entrada con rebote: 80 % -> 105 % -> 100 %
-AVISO_SEG_BASE = 4.0                # duración automática: base + por palabra
-AVISO_SEG_PALABRA = 0.3
-AVISO_SEG_MIN, AVISO_SEG_MAX = 5.0, 10.0
 
-# Cerrar una burbuja sacudiendo el ratón (zigzag horizontal corto y rápido)
-# Los píxeles son lógicos (a 100 %): se multiplican por el escalado del monitor.
-ZIGZAG_CAMBIOS = 2                  # cambios de sentido necesarios (→ ← →)…
-ZIGZAG_VENTANA_S = 0.6              # …dentro de este tiempo
-ZIGZAG_MIN_PX = 15                  # recorrido mínimo de cada tramo…
-ZIGZAG_TRAMO_S = 0.25               # …dentro de este tiempo antes de darse la vuelta…
-ZIGZAG_VELOCIDAD = 200              # …y a esta velocidad mínima (px lógicos por segundo)
-ZIGZAG_HISTERESIS_PX = 4            # retroceso mínimo para contar un cambio de sentido
-ZIGZAG_MAX_VERTICAL = 1.0           # movimiento vertical tolerado respecto al horizontal
-ZIGZAG_MUESTREO_S = 0.004           # lectura del cursor en un hilo aparte (~250 Hz)
 
 # Celebración final
 NUM_PARTICULAS = 45
-EMOJIS_DEF = "🎉🎊✨🥳🎈🌟💪🛋️😴🍻👏🔥⭐🏆🙌"
 RUTA_FUENTE_EMOJI = r"C:\Windows\Fonts\seguiemj.ttf"
 
 # Intervalos
@@ -186,17 +129,6 @@ INTERVALO_PARTICULAS_MS = 33
 
 COLOR_CLAVE = "#010203"             # color que Windows hará transparente
 
-RUTA_ESTADO = os.path.join(
-    os.environ.get("APPDATA", os.path.expanduser("~")),
-    "barra_jornada",
-    "estado.json",
-)
-RUTA_PREFERENCIAS = os.path.join(os.path.dirname(RUTA_ESTADO), "preferencias.json")
-
-# Diagnóstico: crea un fichero vacío "diagnostico.on" en la carpeta de datos
-# y la barra irá apuntando en "diagnostico.log" dónde coloca cada burbuja.
-RUTA_DIAGNOSTICO_ON = os.path.join(os.path.dirname(RUTA_ESTADO), "diagnostico.on")
-RUTA_DIAGNOSTICO_LOG = os.path.join(os.path.dirname(RUTA_ESTADO), "diagnostico.log")
 
 # Paletas de interfaz por tema
 TEMAS_UI = {
@@ -477,419 +409,8 @@ def tema_sistema_barra_tareas() -> str:
 
 
 # --------------------------------------------------------------------------
-# Utilidades de texto y tiempo
-# --------------------------------------------------------------------------
-def parsear_hhmm(texto: str) -> tuple[int, int]:
-    """Acepta '9', '9:30', '9.30' o '9,30'. Un número suelto son horas en punto."""
-    limpio = texto.strip().replace(".", ":").replace(",", ":")
-    if not limpio:
-        raise ValueError("vacío")
-    partes = limpio.split(":")
-    if len(partes) == 1:
-        return int(partes[0]), 0
-    if len(partes) == 2:
-        horas, minutos = partes
-        return int(horas), int(minutos or 0)
-    raise ValueError("formato no válido")
-
-
-def minutos_hhmm(texto: str) -> int:
-    h, m = parsear_hhmm(texto)
-    if h < 0 or m < 0 or m >= 60:
-        raise ValueError("fuera de rango")
-    return h * 60 + m
-
-
-def formatear_hhmm(minutos: int) -> str:
-    return f"{minutos // 60}:{minutos % 60:02d}"
-
-
-def formatear_duracion(segundos: float) -> str:
-    segundos = max(0, int(segundos))
-    horas, resto = divmod(segundos, 3600)
-    return f"{horas}h {resto // 60:02d}m"
-
-
-def formatear_corto(segundos: float) -> str:
-    """'23 min' o '1 h 05 min', para mensajes legibles."""
-    minutos = max(0, int(round(segundos / 60)))
-    if minutos < 60:
-        return f"{minutos} min"
-    h, m = divmod(minutos, 60)
-    return f"{h} h" if m == 0 else f"{h} h {m:02d} min"
-
-
-def separar_emojis(texto: str) -> list[str]:
-    """
-    Parte un texto en emojis completos: respeta selectores de variación,
-    tonos de piel, uniones ZWJ (👨‍💻), teclas (1️⃣) y banderas (🇪🇸).
-    """
-    grupos: list[str] = []
-    actual = ""
-    for c in texto:
-        if c.isspace():
-            if actual:
-                grupos.append(actual)
-                actual = ""
-            continue
-        cp = ord(c)
-        unir = bool(actual) and (
-            cp in (0xFE0F, 0xFE0E, 0x200D, 0x20E3)
-            or 0x1F3FB <= cp <= 0x1F3FF
-            or 0xE0020 <= cp <= 0xE007F
-            or actual[-1] == "\u200d"
-            or (
-                0x1F1E6 <= cp <= 0x1F1FF
-                and len(actual) == 1
-                and 0x1F1E6 <= ord(actual) <= 0x1F1FF
-            )
-        )
-        if unir:
-            actual += c
-        else:
-            if actual:
-                grupos.append(actual)
-            actual = c
-    if actual:
-        grupos.append(actual)
-    return grupos
-
-
-def clave_hito(hito: dict) -> str:
-    return f"{hito['tipo']}|{hito['valor'].strip()}"
-
-
-def valor_hito_valido(tipo: str, valor: str) -> bool:
-    try:
-        if tipo == "porcentaje":
-            v = float(valor.replace(",", ".").replace("%", "").strip())
-            return 0 < v <= 100
-        return minutos_hhmm(valor) > 0
-    except ValueError:
-        return False
-
-
-# --------------------------------------------------------------------------
-# Colores
-# --------------------------------------------------------------------------
-def color_valido(valor, por_defecto: str) -> str:
-    if isinstance(valor, str) and len(valor) == 7 and valor.startswith("#"):
-        try:
-            int(valor[1:], 16)
-            return valor.lower()
-        except ValueError:
-            pass
-    return por_defecto
-
-
-def _hex_a_rgb(c: str) -> tuple[int, int, int]:
-    return int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)
-
-
-def _rgb_a_hex(rgb) -> str:
-    return "#{:02x}{:02x}{:02x}".format(*(max(0, min(255, int(v))) for v in rgb))
-
-
-def _mezclar_rgb(a, b, t: float) -> tuple[int, int, int]:
-    t = max(0.0, min(1.0, t))
-    return tuple(int(round(x + (y - x) * t)) for x, y in zip(a, b))
-
-
-def mezclar(c1: str, c2: str, t: float) -> str:
-    return _rgb_a_hex(_mezclar_rgb(_hex_a_rgb(c1), _hex_a_rgb(c2), t))
-
-
-def _a_lineal(v: int) -> float:
-    return (v / 255.0) ** 2.2
-
-
-def _a_srgb(v: float) -> int:
-    return int(round(255.0 * max(0.0, min(1.0, v)) ** (1 / 2.2)))
-
-
-def mezclar_lineal(a, b, t: float) -> tuple[int, int, int]:
-    """Mezcla en luz lineal: degradados sin la 'banda sucia' del centro."""
-    t = max(0.0, min(1.0, t))
-    return tuple(
-        _a_srgb(_a_lineal(x) + (_a_lineal(y) - _a_lineal(x)) * t) for x, y in zip(a, b)
-    )
-
-
-def atenuar(color: str, intensidad: float) -> str:
-    """Baja brillo y algo de saturación (intensidad 0..1)."""
-    if intensidad <= 0:
-        return color
-    r, g, b = _hex_a_rgb(color)
-    lum = 0.299 * r + 0.587 * g + 0.114 * b
-    s = intensidad * 0.6
-    r, g, b = (v + (lum - v) * s for v in (r, g, b))
-    k = 1.0 - intensidad
-    return _rgb_a_hex((r * k, g * k, b * k))
-
-
-def color_contraste(color: str) -> str:
-    r, g, b = _hex_a_rgb(color)
-    return "#000000" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "#ffffff"
-
-
-def envolvente_brillo(s: float, base: float = 0.0, mantener: float = BRILLO_MANTENER) -> float:
-    """Intensidad de un pulso de brillo a los `s` segundos de dispararse."""
-    if s < 0:
-        return 0.0
-    if s < BRILLO_ATAQUE:
-        return base + (1.0 - base) * math.sin(math.pi / 2 * s / BRILLO_ATAQUE)
-    s -= BRILLO_ATAQUE
-    if s < mantener:
-        return 1.0
-    s -= mantener
-    if s < BRILLO_CAIDA:
-        return 0.5 * (1.0 + math.cos(math.pi * s / BRILLO_CAIDA))
-    return 0.0
-
-
-DURACION_PULSO = BRILLO_ATAQUE + BRILLO_MANTENER + BRILLO_CAIDA
-
-
-def respiracion(s: float, preaviso: float) -> float:
-    """
-    Factor que hace 'respirar' la cabeza blanca durante el preaviso, para que
-    se note de reojo antes de que la barra salte. 1 fuera del preaviso.
-    """
-    if preaviso <= 0 or s <= BRILLO_ATAQUE or s >= preaviso:
-        return 1.0
-    fase = 2 * math.pi * (s - BRILLO_ATAQUE) / RESPIRACION_PERIODO
-    medio = (1.0 + RESPIRACION_MINIMO) / 2
-    return medio + (1.0 - medio) * math.cos(fase)
-
-
-def duracion_aviso(texto: str, segundos_fijos: int = 0) -> float:
-    """Automática: 4 s + 0,3 s por palabra, entre 5 y 10 s. O un valor fijo."""
-    if segundos_fijos > 0:
-        return float(segundos_fijos)
-    palabras = len(texto.split())
-    return max(AVISO_SEG_MIN, min(AVISO_SEG_MAX, AVISO_SEG_BASE + AVISO_SEG_PALABRA * palabras))
-
-
-def escala_pop(t: float) -> float:
-    """Escala de entrada con rebote: 0,8 -> 1,05 (al 60 %) -> 1,0."""
-    if t >= 1.0:
-        return 1.0
-    if t <= 0.0:
-        return 0.8
-    if t < 0.6:
-        return 0.8 + 0.25 * math.sin(math.pi / 2 * t / 0.6)
-    return 1.05 - 0.05 * math.sin(math.pi / 2 * (t - 0.6) / 0.4)
-
-
-def duracion_salto(acumulado_s: float) -> float:
-    """Segundos que tarda la punta en soltar `acumulado_s` de avance retenido."""
-    t = SALTO_BASE_S * math.sqrt(max(0.0, acumulado_s) / SALTO_REF_S)
-    return max(SALTO_MIN_S, min(SALTO_MAX_S, t))
-
-
-def suavizar_salida(u: float) -> float:
-    """Ease-out cúbico: arranca rápido y frena al llegar."""
-    u = max(0.0, min(1.0, u))
-    return 1.0 - (1.0 - u) ** 3
-
-
-# --------------------------------------------------------------------------
 # Configuración: valores por defecto, validación y migración
 # --------------------------------------------------------------------------
-def config_por_defecto() -> dict:
-    return {
-        "duracion_min": minutos_hhmm(DURACION_POR_DEFECTO),
-        "progreso": "real",
-        "curva": None,                      # None = recomendada por horas
-        "al_completar": "cerrar",
-        "color_extra": COLOR_EXTRA_DEF,
-        "inactividad": False,
-        "inactividad_min": 10,
-        "visibilidad": "siempre",
-        "asomar_cada_min": 15,
-        "asomar_seg": 5,
-        "altura": ALTURA_DEF,
-        "marcas_hora": False,
-        "estilo_trabajo": {"tipo": "plano", "c1": COLOR_TRABAJO_DEF, "c2": COLOR_TRABAJO2_DEF},
-        "estilo_descanso": {"tipo": "plano", "c1": COLOR_DESCANSO_DEF, "c2": COLOR_DESCANSO2_DEF},
-        "brillo": True,
-        "brillo_modo": "minutos",
-        "brillo_px_min": 20,
-        "brillo_px_max": 20,
-        "brillo_min_min": 5,
-        "brillo_min_max": 5,
-        "saltos": False,
-        "preaviso_s": PREAVISO_DEF,
-        "recta_final_min": RECTA_FINAL_DEF,
-        "aviso_posicion": "cursor",
-        "aviso_segundos": 0,                # 0 = automática según el texto
-        "tema_app": "sistema",
-        "tema_barra": "app",
-        "atenuacion": 15,
-        "avisos": True,
-        "hitos": [dict(h) for h in HITOS_DEF],
-        "no_molestar": True,
-        "descanso_largo": False,
-        "descanso_largo_min": 20,
-        "descanso_largo_msg": "Llevas {descanso} de descanso. ¿Volvemos?",
-        "celebracion": "emojis",
-        "emojis_propios": "🍕🎮☕🚀",
-        "imagen_ruta": "",
-        "texto_celebracion": "¡Jornada completada!",
-        "segundos_celebracion": 10,
-    }
-
-
-def _entero(valor, minimo: int, maximo: int, defecto: int) -> int:
-    if isinstance(valor, bool):
-        return defecto
-    try:
-        valor = int(valor)
-    except (TypeError, ValueError):
-        return defecto
-    return max(minimo, min(maximo, valor))
-
-
-def _opcion(valor, validas, defecto):
-    return valor if valor in validas else defecto
-
-
-def _texto(valor, defecto: str) -> str:
-    return valor if isinstance(valor, str) else defecto
-
-
-def _estilo(valor, defecto: dict) -> dict:
-    if not isinstance(valor, dict):
-        return dict(defecto)
-    return {
-        "tipo": _opcion(valor.get("tipo"), ESTILOS_COLOR, defecto["tipo"]),
-        "c1": color_valido(valor.get("c1"), defecto["c1"]),
-        "c2": color_valido(valor.get("c2"), defecto["c2"]),
-    }
-
-
-def _hitos(valor, defecto: list) -> list:
-    if not isinstance(valor, list):
-        return [dict(h) for h in defecto]
-    resultado = []
-    for h in valor:
-        if (
-            isinstance(h, dict)
-            and h.get("tipo") in TIPOS_HITO
-            and isinstance(h.get("valor"), str)
-            and isinstance(h.get("mensaje"), str)
-        ):
-            resultado.append({"tipo": h["tipo"], "valor": h["valor"], "mensaje": h["mensaje"]})
-    return resultado
-
-
-def normalizar_config(datos, base: dict | None = None) -> dict:
-    """
-    Valida un diccionario de configuración clave a clave; lo que falte o no
-    sea válido se toma de `base`. Migra el formato de la v1.x.
-    """
-    base = copy.deepcopy(base) if base else config_por_defecto()
-    if not isinstance(datos, dict):
-        return base
-    d = dict(datos)
-
-    # Migración v1.x: colores planos sueltos -> estilos por modo
-    if "estilo_trabajo" not in d and "color_trabajo" in d:
-        d["estilo_trabajo"] = {
-            "tipo": "plano", "c1": d.get("color_trabajo"), "c2": base["estilo_trabajo"]["c2"],
-        }
-    if "estilo_descanso" not in d and "color_descanso" in d:
-        d["estilo_descanso"] = {
-            "tipo": "plano", "c1": d.get("color_descanso"), "c2": base["estilo_descanso"]["c2"],
-        }
-
-    c = {}
-    c["duracion_min"] = _entero(d.get("duracion_min"), 1, 24 * 60, base["duracion_min"])
-    c["progreso"] = _opcion(d.get("progreso"), ("real", "curva"), base["progreso"])
-    c["curva"] = d["curva"] if d.get("curva") in CURVAS else base["curva"]
-    c["al_completar"] = _opcion(d.get("al_completar"), ("cerrar", "extra"), base["al_completar"])
-    c["color_extra"] = color_valido(d.get("color_extra"), base["color_extra"])
-    c["inactividad"] = bool(d.get("inactividad", base["inactividad"]))
-    c["inactividad_min"] = _entero(d.get("inactividad_min"), 1, 240, base["inactividad_min"])
-    c["visibilidad"] = _opcion(d.get("visibilidad"), VISIBILIDADES, base["visibilidad"])
-    c["asomar_cada_min"] = _entero(d.get("asomar_cada_min"), 1, 240, base["asomar_cada_min"])
-    c["asomar_seg"] = _entero(d.get("asomar_seg"), 1, 120, base["asomar_seg"])
-    c["altura"] = _entero(d.get("altura"), ALTURA_MIN, ALTURA_MAX, base["altura"])
-    c["marcas_hora"] = bool(d.get("marcas_hora", base["marcas_hora"]))
-    c["estilo_trabajo"] = _estilo(d.get("estilo_trabajo"), base["estilo_trabajo"])
-    c["estilo_descanso"] = _estilo(d.get("estilo_descanso"), base["estilo_descanso"])
-    c["brillo"] = bool(d.get("brillo", base["brillo"]))
-    c["brillo_modo"] = _opcion(d.get("brillo_modo"), MODOS_BRILLO, base["brillo_modo"])
-    c["saltos"] = bool(d.get("saltos", base["saltos"]))
-    c["preaviso_s"] = _entero(d.get("preaviso_s"), 0, 5, base["preaviso_s"])
-    c["recta_final_min"] = _entero(d.get("recta_final_min"), 0, 120, base["recta_final_min"])
-    c["aviso_posicion"] = _opcion(d.get("aviso_posicion"), POSICIONES_AVISO, base["aviso_posicion"])
-    c["aviso_segundos"] = _entero(d.get("aviso_segundos"), 0, 60, base["aviso_segundos"])
-    for clave, maximo in (
-        ("brillo_px_min", 2000), ("brillo_px_max", 2000),
-        ("brillo_min_min", 240), ("brillo_min_max", 240),
-    ):
-        c[clave] = _entero(d.get(clave), 1, maximo, base[clave])
-    if c["brillo_px_min"] > c["brillo_px_max"]:
-        c["brillo_px_min"], c["brillo_px_max"] = c["brillo_px_max"], c["brillo_px_min"]
-    if c["brillo_min_min"] > c["brillo_min_max"]:
-        c["brillo_min_min"], c["brillo_min_max"] = c["brillo_min_max"], c["brillo_min_min"]
-    c["tema_app"] = _opcion(d.get("tema_app"), TEMAS_APP, base["tema_app"])
-    c["tema_barra"] = _opcion(d.get("tema_barra"), TEMAS_BARRA, base["tema_barra"])
-    c["atenuacion"] = _entero(d.get("atenuacion"), 0, 40, base["atenuacion"])
-    c["avisos"] = bool(d.get("avisos", base["avisos"]))
-    c["hitos"] = _hitos(d.get("hitos"), base["hitos"])
-    c["no_molestar"] = bool(d.get("no_molestar", base["no_molestar"]))
-    c["descanso_largo"] = bool(d.get("descanso_largo", base["descanso_largo"]))
-    c["descanso_largo_min"] = _entero(
-        d.get("descanso_largo_min"), 1, 480, base["descanso_largo_min"]
-    )
-    c["descanso_largo_msg"] = _texto(d.get("descanso_largo_msg"), base["descanso_largo_msg"])
-    c["celebracion"] = _opcion(d.get("celebracion"), CELEBRACIONES, base["celebracion"])
-    c["emojis_propios"] = _texto(d.get("emojis_propios"), base["emojis_propios"])
-    c["imagen_ruta"] = _texto(d.get("imagen_ruta"), base["imagen_ruta"])
-    c["texto_celebracion"] = _texto(d.get("texto_celebracion"), base["texto_celebracion"])
-    c["segundos_celebracion"] = _entero(
-        d.get("segundos_celebracion"), 2, 60, base["segundos_celebracion"]
-    )
-    return c
-
-
-def _leer_json(ruta: str):
-    try:
-        with open(ruta, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, json.JSONDecodeError):
-        return None
-
-
-def _escribir_json(ruta: str, datos) -> None:
-    """Escritura atómica: un cierre brusco nunca deja el fichero a medias."""
-    try:
-        os.makedirs(os.path.dirname(ruta), exist_ok=True)
-        temporal = ruta + ".tmp"
-        with open(temporal, "w", encoding="utf-8") as f:
-            json.dump(datos, f, ensure_ascii=False, indent=1)
-        os.replace(temporal, ruta)
-    except OSError:
-        pass
-
-
-def cargar_preferencias() -> dict:
-    return normalizar_config(_leer_json(RUTA_PREFERENCIAS))
-
-
-def guardar_preferencias(cfg: dict) -> None:
-    _escribir_json(RUTA_PREFERENCIAS, dict(cfg, version=2))
-
-
-def curva_recomendada(duracion_min: int) -> str:
-    horas = duracion_min / 60.0
-    if horas <= 6:
-        return "Suave"
-    if horas <= 9:
-        return "Media"
-    return "Fuerte"
 
 
 def tema_efectivo_app(cfg: dict) -> str:
@@ -904,145 +425,6 @@ def tema_efectivo_barra(cfg: dict) -> str:
     if tema == "sistema":
         return tema_sistema_barra_tareas()
     return tema                     # claro / oscuro / ninguno
-
-
-def estilo_para_tema(estilo: dict, tema_barra: str, atenuacion: int) -> dict:
-    """En tema oscuro, los colores de la barra se atenúan un poco."""
-    if tema_barra != "oscuro" or atenuacion <= 0:
-        return estilo
-    f = atenuacion / 100.0
-    return {"tipo": estilo["tipo"], "c1": atenuar(estilo["c1"], f), "c2": atenuar(estilo["c2"], f)}
-
-
-def normalizar_tramos(tramos: list) -> list:
-    """Ordena y fusiona tramos consecutivos del mismo modo."""
-    resultado = []
-    for desde, modo in sorted(tramos, key=lambda t: t[0]):
-        if resultado and resultado[-1][1] == modo:
-            continue
-        resultado.append((desde, modo))
-    return resultado
-
-
-# --------------------------------------------------------------------------
-# Motor de pintado: la barra entera es UNA imagen
-# --------------------------------------------------------------------------
-def _construir_tira(c1: str, c2: str, n: int, periodo: int | None) -> Image.Image:
-    """
-    Tira de 1 px de alto. Sin periodo: degradado c1 -> c2 a lo largo de n px.
-    Con periodo: ida y vuelta c1 -> c2 -> c1 cada `periodo` px (cíclica).
-    """
-    a, b = _hex_a_rgb(c1), _hex_a_rgb(c2)
-    datos = []
-    for i in range(n):
-        if periodo:
-            p = (i % periodo) / periodo
-            t = 0.5 - 0.5 * math.cos(2 * math.pi * p)
-        else:
-            t = i / (n - 1) if n > 1 else 0.0
-        datos.append(mezclar_lineal(a, b, t))
-    img = Image.new("RGB", (n, 1))
-    img.putdata(datos)
-    return img
-
-
-def recortar_segmentos(segmentos: list, px: int) -> list:
-    """Corta los segmentos en la punta visible (para el avance por saltos)."""
-    return [(x0, min(x1, px), e) for x0, x1, e in segmentos if x0 < px]
-
-
-class PintorBarra:
-    """Genera la imagen de la barra a partir de segmentos ya calculados."""
-
-    def __init__(self) -> None:
-        self._cache: dict[tuple, Image.Image] = {}
-
-    def limpiar(self) -> None:
-        self._cache.clear()
-
-    def _tira(self, estilo: dict, ancho: int, progreso: float) -> Image.Image:
-        tipo, c1, c2 = estilo["tipo"], estilo["c1"], estilo["c2"]
-        if tipo == "cambiante":
-            color = mezclar_lineal(_hex_a_rgb(c1), _hex_a_rgb(c2), progreso)
-            return Image.new("RGB", (ancho, 1), color)
-        clave = (tipo, c1, c2, ancho)
-        tira = self._cache.get(clave)
-        if tira is None:
-            if len(self._cache) > 24:
-                self._cache.clear()
-            if tipo == "degradado":
-                tira = _construir_tira(c1, c2, ancho, None)
-            elif tipo == "movimiento":
-                tira = _construir_tira(c1, c2, ancho * 2, ancho)
-            else:
-                tira = Image.new("RGB", (ancho, 1), _hex_a_rgb(c1))
-            self._cache[clave] = tira
-        return tira
-
-    def pintar(
-        self,
-        ancho: int,
-        alto: int,
-        fondo: str,
-        segmentos: list,
-        progreso: float,
-        t_anim: float,
-        brillo: float,
-        px_borde: int,
-        marcas: list,
-        estela: int = BRILLO_ANCHO,
-    ) -> Image.Image:
-        fila = Image.new("RGB", (ancho, 1), _hex_a_rgb(fondo))
-        desplazamiento = int((t_anim / PERIODO_MOVIMIENTO) % 1.0 * ancho)
-
-        for x0, x1, estilo in segmentos:
-            x0, x1 = max(0, x0), min(ancho, x1)
-            if x1 <= x0:
-                continue
-            tira = self._tira(estilo, ancho, progreso)
-            if estilo["tipo"] == "movimiento":
-                o = ancho - desplazamiento
-                trozo = tira.crop((o + x0, 0, o + x1, 1))
-            else:
-                trozo = tira.crop((x0, 0, x1, 1))
-            fila.paste(trozo, (x0, 0))
-
-        px = fila.load()
-        if marcas:
-            fondo_rgb = _hex_a_rgb(fondo)
-            contraste = _hex_a_rgb(color_contraste(fondo))
-            for xm in marcas:
-                if 0 < xm < ancho:
-                    if xm < px_borde:
-                        px[xm, 0] = _mezclar_rgb(px[xm, 0], fondo_rgb, 0.5)
-                    else:
-                        px[xm, 0] = _mezclar_rgb(px[xm, 0], contraste, 0.22)
-
-        if brillo > 0.01 and px_borde > 0:
-            self._brillo(px, ancho, px_borde, brillo, estela)
-
-        if alto != 1:
-            fila = fila.resize((ancho, alto), Image.NEAREST)
-        return fila
-
-    @staticmethod
-    def _brillo(px, ancho: int, borde: int, intensidad: float, estela: int) -> None:
-        """Estela tipo cometa detrás de la punta y un halo suave por delante."""
-        punta = min(borde, ancho) - 1
-        if punta < 0:
-            return
-        blanco = (255, 255, 255)
-        cabeza = _mezclar_rgb(px[punta, 0], blanco, 0.7)
-        for d in range(min(estela, punta + 1)):
-            x = punta - d
-            f = (1.0 - d / estela) ** 2.4                # curva no lineal
-            px[x, 0] = _mezclar_rgb(px[x, 0], blanco, intensidad * f * 0.92)
-        for d in range(1, BRILLO_HALO + 1):
-            x = punta + d
-            if x >= ancho:
-                break
-            f = (1.0 - d / (BRILLO_HALO + 1)) ** 2
-            px[x, 0] = _mezclar_rgb(px[x, 0], cabeza, intensidad * f * 0.6)
 
 
 # --------------------------------------------------------------------------
@@ -1131,84 +513,6 @@ class _VentanaFlotante:
 # --------------------------------------------------------------------------
 # Burbujas de aviso: junto al cursor o sobre la punta de la barra
 # --------------------------------------------------------------------------
-class DetectorZigzag:
-    """
-    Detecta una sacudida horizontal corta y rápida del ratón (→ ← →).
-
-    Cada tramo (un sentido) es válido si, en los últimos ZIGZAG_TRAMO_S antes
-    de darse la vuelta, hay un trozo de al menos ZIGZAG_MIN_PX recorrido a
-    ZIGZAG_VELOCIDAD o más, con poca componente vertical. Solo cuenta esa
-    parte rápida: da igual que antes el ratón estuviera quieto o moviéndose
-    despacio. Con ZIGZAG_CAMBIOS cambios
-    de sentido válidos dentro de ZIGZAG_VENTANA_S, la sacudida es válida, y se
-    detecta en cuanto empieza el último tramo, sin esperar a que termine.
-    """
-
-    def __init__(self, escala: float = 1.0) -> None:
-        self.min_px = ZIGZAG_MIN_PX * escala
-        self.velocidad = ZIGZAG_VELOCIDAD * escala
-        self.histeresis = ZIGZAG_HISTERESIS_PX * escala
-        self.sentido = 0
-        self.muestras: list[tuple[float, int, float]] = []   # (t, x, vertical acumulado)
-        self.i_extremo = 0
-        self.vertical = 0.0
-        self.ultimo: tuple[int, int] | None = None
-        self.cambios: list[float] = []
-
-    def _tramo_valido(self) -> bool:
-        t_ext, x_ext, v_ext = self.muestras[self.i_extremo]
-        desde = t_ext - ZIGZAG_TRAMO_S
-        for t, x, v in self.muestras[: self.i_extremo]:
-            if t < desde:
-                continue
-            recorrido = abs(x_ext - x)
-            if (
-                recorrido >= self.min_px
-                and recorrido / max(t_ext - t, 1e-3) >= self.velocidad
-                and (v_ext - v) <= recorrido * ZIGZAG_MAX_VERTICAL
-            ):
-                return True
-        return False
-
-    def alimentar(self, x: int, y: int, t: float) -> bool:
-        if self.ultimo is not None:
-            self.vertical += abs(y - self.ultimo[1])
-        self.ultimo = (x, y)
-        self.muestras.append((t, x, self.vertical))
-
-        if self.sentido == 0:
-            # Sin sentido aún: la referencia es la muestra más antigua reciente.
-            while len(self.muestras) > 1 and t - self.muestras[0][0] > ZIGZAG_TRAMO_S:
-                self.muestras.pop(0)
-            x0 = self.muestras[0][1]
-            if abs(x - x0) >= self.histeresis:
-                self.sentido = 1 if x > x0 else -1
-                self.i_extremo = len(self.muestras) - 1
-            return False
-
-        x_ext = self.muestras[self.i_extremo][1]
-        if (x - x_ext) * self.sentido >= 0:
-            self.i_extremo = len(self.muestras) - 1     # sigue en el mismo sentido (o quieto)
-        elif abs(x - x_ext) >= self.histeresis:
-            if self._tramo_valido():
-                self.cambios.append(t)
-            else:
-                self.cambios.clear()                    # un tramo lento o corto rompe la serie
-            self.muestras = self.muestras[self.i_extremo:]
-            self.i_extremo = len(self.muestras) - 1
-            self.sentido = -self.sentido
-
-        # Solo hacen falta las muestras de la ventana rápida antes del extremo.
-        limite = self.muestras[self.i_extremo][0] - ZIGZAG_TRAMO_S - 0.05
-        recorte = 0
-        while recorte < self.i_extremo and self.muestras[recorte][0] < limite:
-            recorte += 1
-        if recorte:
-            del self.muestras[:recorte]
-            self.i_extremo -= recorte
-
-        self.cambios = [c for c in self.cambios if t - c <= ZIGZAG_VENTANA_S]
-        return len(self.cambios) >= ZIGZAG_CAMBIOS
 
 
 class LectorZigzag(threading.Thread):
@@ -1558,7 +862,7 @@ class CelebracionImagen(_Lluvia):
             # El color clave no admite semitransparencia: se binariza el alfa
             # para evitar un halo oscuro alrededor de la imagen.
             mascara = img.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
-            lienzo = Image.new("RGB", img.size, _hex_a_rgb(COLOR_CLAVE))
+            lienzo = Image.new("RGB", img.size, hex_a_rgb(COLOR_CLAVE))
             lienzo.paste(img.convert("RGB"), (0, 0), mascara)
             self.cache[tam] = ImageTk.PhotoImage(lienzo)
         return "🖼", self.cache[tam], tam
@@ -2585,7 +1889,7 @@ class DialogoConfiguracion(tk.Toplevel):
         c["preaviso_s"] = self.spin_preaviso.var.get()
         c["recta_final_min"] = self.spin_recta.var.get()
         c["aviso_posicion"] = self.v_aviso_posicion.get()
-        c["aviso_segundos"] = 0 if self.v_aviso_auto.get() else max(2, _entero(
+        c["aviso_segundos"] = 0 if self.v_aviso_auto.get() else max(2, entero(
             self.spin_aviso_seg.var.get(), 2, 60, 6
         ))
         if c["visibilidad"] == "salto" and not (
@@ -2692,14 +1996,7 @@ class BarraJornada:
 
         self.preferencias = cargar_preferencias()
         self.cfg = copy.deepcopy(self.preferencias)
-        self.inicio: datetime | None = None
-        # Tramos: [(datetime_desde, modo), ...] en orden cronológico.
-        self.tramos: list[tuple[datetime, str]] = []
-        self.completada = False
-        self.hitos_disparados: set[str] = set()
-        self.descansos_avisados: set[str] = set()
-        self.silenciado = False
-        self.descanso_auto: dict | None = None      # {"desde": dt, "hasta": dt | None}
+        self.jornada = Jornada()
         self._ignorar_inactividad = False
         self._dialogo_abierto = False
         self._celebracion_pendiente = False
@@ -2738,7 +2035,7 @@ class BarraJornada:
         self.pulso_preaviso = 0.0           # s de "respiración" antes de saltar
         self._destello_pendiente = False    # esperando a que la barra aparezca
         self._recta_final_iniciada = False
-        self.diagnostico_activo = os.path.exists(RUTA_DIAGNOSTICO_ON)
+        self.diagnostico_activo = os.path.exists(rutas.diagnostico_on())
         self._ultimo_px = -1
         self._umbral_px: int | None = None
         self._proximo_brillo: float | None = None
@@ -2777,12 +2074,13 @@ class BarraJornada:
             self.base_y = r.bottom
 
     @property
-    def duracion(self) -> timedelta:
-        return timedelta(minutes=self.cfg["duracion_min"])
+    def objetivo(self) -> float:
+        """Segundos de trabajo efectivo de la jornada."""
+        return self.cfg["duracion_min"] * 60.0
 
     @property
     def modo(self) -> str:
-        return self.tramos[-1][1] if self.tramos else "trabajo"
+        return self.jornada.modo
 
     @property
     def altura(self) -> int:
@@ -2792,13 +2090,8 @@ class BarraJornada:
         if self.cfg["curva"] is None:
             self.cfg["curva"] = curva_recomendada(self.cfg["duracion_min"])
 
-    def _exponente(self) -> float:
-        if self.cfg["progreso"] != "curva":
-            return 1.0
-        return CURVAS.get(self.cfg["curva"], CURVA_INTENSIDAD_DEF)
-
     def _en_horas_extra(self) -> bool:
-        return self.completada and self.cfg["al_completar"] == "extra"
+        return self.jornada.completada and self.cfg["al_completar"] == "extra"
 
     def _saltos_configurados(self) -> bool:
         c = self.cfg
@@ -2808,82 +2101,26 @@ class BarraJornada:
         )
 
     def _en_recta_final(self) -> bool:
-        """Últimos minutos de la jornada: se avanza de forma continua."""
-        minutos = self.cfg["recta_final_min"]
-        if minutos <= 0 or self.inicio is None:
+        if self.jornada.inicio is None:
             return False
-        return self._trabajo_restante() <= minutos * 60
+        return tiempo.en_recta_final(self._trabajo_restante(), self.cfg["recta_final_min"])
 
     def _saltos_activos(self) -> bool:
         return self._saltos_configurados() and not self._en_recta_final()
 
     # ---------------------------------------------------------------- estado
     def _cargar_estado(self) -> bool:
-        datos = _leer_json(RUTA_ESTADO)
-        if not isinstance(datos, dict):
+        leido = estado.cargar(self.preferencias, datetime.now().date())
+        if leido is None:
             return False
-        try:
-            inicio = datetime.fromisoformat(datos["inicio"])
-            tramos = [
-                (datetime.fromisoformat(t["desde"]), t["modo"])
-                for t in datos["tramos"]
-                if t["modo"] in ("trabajo", "descanso")
-            ]
-        except (KeyError, ValueError, TypeError):
-            return False
-        if inicio.date() != datetime.now().date() or not tramos:
-            return False
-
-        self.inicio = inicio
-        self.tramos = normalizar_tramos(tramos)
-        if "config" in datos:
-            self.cfg = normalizar_config(datos["config"], base=self.preferencias)
-        else:                                   # estado de la v1.x
-            self.cfg = normalizar_config(datos, base=self.preferencias)
-        self.completada = bool(datos.get("completada", False))
-        self.hitos_disparados = set(datos.get("hitos_disparados") or [])
-        self.descansos_avisados = set(datos.get("descansos_avisados") or [])
-        self.silenciado = bool(datos.get("silenciado", False))
-        auto = datos.get("descanso_auto")
-        if isinstance(auto, dict):
-            try:
-                self.descanso_auto = {
-                    "desde": datetime.fromisoformat(auto["desde"]),
-                    "hasta": datetime.fromisoformat(auto["hasta"]) if auto.get("hasta") else None,
-                }
-            except (KeyError, ValueError, TypeError):
-                self.descanso_auto = None
-        if self.completada and self.cfg["al_completar"] == "cerrar":
+        self.jornada, self.cfg = leido
+        if self.jornada.completada and self.cfg["al_completar"] == "cerrar":
             self._celebracion_pendiente = True
         return True
 
     def _guardar_estado(self) -> None:
-        if self.inicio is None:
-            return
-        auto = None
-        if self.descanso_auto:
-            hasta = self.descanso_auto["hasta"]
-            auto = {
-                "desde": self.descanso_auto["desde"].isoformat(),
-                "hasta": hasta.isoformat() if hasta else None,
-            }
-        _escribir_json(RUTA_ESTADO, {
-            "version": 2,
-            "inicio": self.inicio.isoformat(),
-            "tramos": [{"desde": d.isoformat(), "modo": m} for d, m in self.tramos],
-            "config": self.cfg,
-            "completada": self.completada,
-            "hitos_disparados": sorted(self.hitos_disparados),
-            "descansos_avisados": sorted(self.descansos_avisados),
-            "silenciado": self.silenciado,
-            "descanso_auto": auto,
-        })
-
-    def _borrar_estado(self) -> None:
-        try:
-            os.remove(RUTA_ESTADO)
-        except OSError:
-            pass
+        if self.jornada.inicio is not None:
+            estado.guardar(self.jornada, self.cfg)
 
     # --------------------------------------------------------- configuración
     def _pedir_configuracion(self) -> bool:
@@ -2891,7 +2128,7 @@ class BarraJornada:
             return False
         self._dialogo_abierto = True
         ahora = datetime.now()
-        inicio_def = (self.inicio or ahora).strftime("%H:%M")
+        inicio_def = (self.jornada.inicio or ahora).strftime("%H:%M")
         previa = copy.deepcopy(self.cfg)
         cfg_dialogo = copy.deepcopy(self.cfg)
         if cfg_dialogo["curva"] is None:
@@ -2913,22 +2150,16 @@ class BarraJornada:
 
         texto_inicio, nueva, recordar = dialogo.resultado
         hi, mi = parsear_hhmm(texto_inicio)
-        self.inicio = ahora.replace(hour=hi, minute=mi, second=0, microsecond=0)
         self.cfg = nueva
         if recordar:
             guardar_preferencias(self.cfg)
             self.preferencias = cargar_preferencias()
 
-        if not self.tramos:
-            self.tramos = [(self.inicio, "trabajo")]
-        else:
-            tramos = [(max(d, self.inicio), m) for d, m in self.tramos]
-            tramos[0] = (self.inicio, tramos[0][1])
-            self.tramos = normalizar_tramos(tramos)
+        self.jornada.fijar_inicio(ahora.replace(hour=hi, minute=mi, second=0, microsecond=0))
 
         # Si se alarga la jornada después de completarla, vuelve a estar en curso.
-        if self.completada and self._trabajo_restante() > 0:
-            self.completada = False
+        if self.jornada.completada and self._trabajo_restante() > 0:
+            self.jornada.completada = False
             self._celebracion_pendiente = False
 
         self._sincronizar_hitos()
@@ -3112,59 +2343,16 @@ class BarraJornada:
         return self.x, arriba, self.x + self.ancho, self.base_y
 
     # -------------------------------------------------------------- progreso
-    def _descanso_acumulado(self, momento: datetime) -> float:
-        total = 0.0
-        for i, (desde, modo) in enumerate(self.tramos):
-            if modo != "descanso":
-                continue
-            hasta = self.tramos[i + 1][0] if i + 1 < len(self.tramos) else momento
-            total += max(0.0, (min(hasta, momento) - desde).total_seconds())
-        return total
-
-    def _total_efectivo(self, momento: datetime) -> float:
-        return self.duracion.total_seconds() + self._descanso_acumulado(momento)
-
-    def _trabajado(self, momento: datetime) -> float:
-        return (momento - self.inicio).total_seconds() - self._descanso_acumulado(momento)
-
     def _trabajo_restante(self) -> float:
-        return self.duracion.total_seconds() - self._trabajado(datetime.now())
-
-    def _fraccion_lineal(self, momento: datetime, total: float) -> float:
-        if total <= 0:
-            return 0.0
-        return max(0.0, min(1.0, (momento - self.inicio).total_seconds() / total))
-
-    def _curvar(self, f: float) -> float:
-        exp = self._exponente()
-        return f if exp == 1.0 else f ** exp
-
-    def _x_de(self, momento: datetime, total: float) -> int:
-        return int(round(self._curvar(self._fraccion_lineal(momento, total)) * self.ancho))
-
-    def _instante_con_trabajo(self, segundos: float, ahora: datetime) -> datetime:
-        """Instante en que el trabajo acumulado llega a `segundos`."""
-        acumulado = 0.0
-        for i, (desde, modo) in enumerate(self.tramos):
-            ultimo = i + 1 >= len(self.tramos)
-            if modo != "trabajo":
-                continue
-            if ultimo:
-                return desde + timedelta(seconds=segundos - acumulado)
-            duracion = (self.tramos[i + 1][0] - desde).total_seconds()
-            if acumulado + duracion >= segundos:
-                return desde + timedelta(seconds=segundos - acumulado)
-            acumulado += duracion
-        # Ahora mismo en descanso: el trabajo pendiente empezaría ya.
-        return ahora + timedelta(seconds=segundos - acumulado)
+        return self.objetivo - self.jornada.trabajado(datetime.now())
 
     def _recalcular(self) -> None:
         """Segmentos de color, punta y marcas. Se llama una vez por segundo."""
-        if self.inicio is None:
+        if self.jornada.inicio is None:
             return
         ahora = datetime.now()
-        objetivo = self.duracion.total_seconds()
-        trabajado = self._trabajado(ahora)
+        objetivo = self.objetivo
+        trabajado = self.jornada.trabajado(ahora)
         self.progreso_real = max(0.0, min(1.0, trabajado / objetivo)) if objetivo else 0.0
 
         if self._en_horas_extra():
@@ -3175,19 +2363,10 @@ class BarraJornada:
             self.marcas = []
             return
 
-        total = self._total_efectivo(ahora)
-        px_borde = self._x_de(ahora, total)
-        segmentos = []
-        for i, (desde, modo) in enumerate(self.tramos):
-            hasta = self.tramos[i + 1][0] if i + 1 < len(self.tramos) else ahora
-            x0 = min(self._x_de(desde, total), px_borde)
-            x1 = min(self._x_de(min(hasta, ahora), total), px_borde)
-            if x1 > x0:
-                segmentos.append((x0, x1, self._estilo_render(modo)))
-        if segmentos and segmentos[-1][1] < px_borde:
-            x0, _, estilo = segmentos[-1]
-            segmentos[-1] = (x0, px_borde, estilo)
-        self.segmentos = segmentos
+        exp = tiempo.exponente(self.cfg["progreso"], self.cfg["curva"])
+        datos = (self.jornada.inicio, self.jornada.tramos, objetivo, exp, self.ancho, ahora)
+        segmentos, px_borde = tiempo.calcular_segmentos(*datos)
+        self.segmentos = [(x0, x1, self._estilo_render(modo)) for x0, x1, modo in segmentos]
         self.px_real = px_borde
         if self.px_visible is None or not self._saltos_configurados():
             self.px_visible = float(px_borde)       # sin saltos: sigue al tiempo real
@@ -3213,13 +2392,7 @@ class BarraJornada:
             self.px_visible = min(self.px_visible, float(px_borde))
         self.px_borde = int(round(self.px_visible))
 
-        self.marcas = []
-        if self.cfg["marcas_hora"]:
-            for k in range(1, int(objetivo // 3600) + 1):
-                if k * 3600 >= objetivo:
-                    break
-                instante = self._instante_con_trabajo(k * 3600, ahora)
-                self.marcas.append(self._x_de(instante, total))
+        self.marcas = tiempo.calcular_marcas(*datos) if self.cfg["marcas_hora"] else []
 
     # ---------------------------------------------------------------- render
     def _bucle_render(self) -> None:
@@ -3426,9 +2599,9 @@ class BarraJornada:
             self.root.after(INTERVALO_LOGICA_MS, self._bucle_logica)
 
     def _comprobar_final(self) -> None:
-        if not self.completada and self._trabajo_restante() <= 0:
+        if not self.jornada.completada and self._trabajo_restante() <= 0:
             self._disparar_brillo()             # suelta lo acumulado hasta el final
-            self.completada = True
+            self.jornada.completada = True
             self._celebracion_pendiente = True
             self._guardar_estado()
             self._actualizar_icono()
@@ -3440,25 +2613,21 @@ class BarraJornada:
 
     # ----------------------------------------------------------- inactividad
     def _gestionar_inactividad(self, ahora: datetime) -> None:
-        if self.inicio is None:
+        if self.jornada.inicio is None:
             return
         inactivo = segundos_inactivo()
         if self._ignorar_inactividad:
             if inactivo < 3:
                 self._ignorar_inactividad = False
             return
-        auto_activo = self.descanso_auto is not None and self.descanso_auto["hasta"] is None
-
-        if auto_activo:
+        if self.jornada.descanso_auto_activo:
             if inactivo < 3:                    # ha vuelto
-                desde = self.descanso_auto["desde"]
-                self.descanso_auto["hasta"] = ahora
-                self.tramos.append((ahora, "trabajo"))
+                contado = self.jornada.acabar_descanso_auto(ahora)
                 self._guardar_estado()
                 self._actualizar_icono()
                 self._actualizar_menu()
                 self._avisar(
-                    f"He contado {formatear_corto((ahora - desde).total_seconds())} "
+                    f"He contado {formatear_corto(contado)} "
                     "como descanso. Si no lo era, deshazlo desde la bandeja."
                 )
             return
@@ -3466,35 +2635,20 @@ class BarraJornada:
         if (
             self.cfg["inactividad"]
             and self.modo == "trabajo"
-            and not self.completada
+            and not self.jornada.completada
             and inactivo >= self.cfg["inactividad_min"] * 60
+            and self.jornada.empezar_descanso_auto(ahora, inactivo)
         ):
-            desde = ahora - timedelta(seconds=inactivo)
-            ultimo = self.tramos[-1][0]
-            if desde <= ultimo:
-                desde = ultimo + timedelta(seconds=1)
-            if desde < ahora:
-                self.tramos.append((desde, "descanso"))
-                self.descanso_auto = {"desde": desde, "hasta": None}
-                self._guardar_estado()
-                self._actualizar_icono()
-                self._actualizar_menu()
+            self._guardar_estado()
+            self._actualizar_icono()
+            self._actualizar_menu()
 
     def _deshacer_descanso_auto(self) -> None:
-        d = self.descanso_auto
-        if not d:
+        if not self.jornada.descanso_auto:
             return
-        desde, hasta = d["desde"], d["hasta"]
-        self.tramos = normalizar_tramos([
-            (t, m) for t, m in self.tramos
-            if not (t == desde and m == "descanso")
-            and not (hasta is not None and t == hasta and m == "trabajo")
-        ])
-        if not self.tramos:
-            self.tramos = [(self.inicio, "trabajo")]
-        if hasta is None:
+        if self.jornada.descanso_auto_activo:
             self._ignorar_inactividad = True    # sigue inactivo: no volver a marcarlo
-        self.descanso_auto = None
+        self.jornada.deshacer_descanso_auto()
         self._guardar_estado()
         self._recalcular()
         self._despertar_render()
@@ -3507,77 +2661,48 @@ class BarraJornada:
     def _avisar(self, texto: str, respetar: bool = True) -> None:
         self.burbujas.encolar(texto, respetar_no_molestar=respetar)
 
-    def _datos_jornada(self) -> dict[str, str]:
-        ahora = datetime.now()
-        objetivo = self.duracion.total_seconds()
-        trabajado = self._trabajado(ahora)
-        restante = objetivo - trabajado
-        if self.modo == "descanso":
-            descanso = (ahora - self.tramos[-1][0]).total_seconds()
-        else:
-            descanso = self._descanso_acumulado(ahora)
-        salida = ahora + timedelta(seconds=max(0.0, restante))
-        return {
-            "restante": formatear_corto(max(0.0, restante)),
-            "trabajado": formatear_corto(trabajado),
-            "salida": salida.strftime("%H:%M"),
-            "porcentaje": f"{int(max(0.0, min(100.0, 100 * trabajado / objetivo))) if objetivo else 0} %",
-            "descanso": formatear_corto(descanso),
-        }
-
     def _formatear_mensaje(self, mensaje: str) -> str:
         variantes = [v.strip() for v in mensaje.split("|") if v.strip()]
         texto = random.choice(variantes) if variantes else ""
-        if self.inicio is not None:
-            for clave, valor in self._datos_jornada().items():
+        if self.jornada.inicio is not None:
+            for clave, valor in self.jornada.datos(datetime.now(), self.objetivo).items():
                 texto = texto.replace("{" + clave + "}", valor)
         return texto
 
     def _hito_cumplido(self, hito: dict) -> bool:
-        objetivo = self.duracion.total_seconds()
-        trabajado = self._trabajado(datetime.now())
-        try:
-            if hito["tipo"] == "porcentaje":
-                v = float(hito["valor"].replace(",", ".").replace("%", "").strip())
-                return objetivo > 0 and trabajado / objetivo * 100 >= v
-            v = minutos_hhmm(hito["valor"]) * 60
-        except ValueError:
-            return False
-        if hito["tipo"] == "trabajado":
-            return trabajado >= v
-        return objetivo > v and objetivo - trabajado <= v       # restante
+        return tiempo.hito_cumplido(hito, self.jornada.trabajado(datetime.now()), self.objetivo)
 
     def _sincronizar_hitos(self) -> None:
         """Marca como vistos, sin avisar, los hitos que ya habían pasado."""
-        if self.inicio is None:
+        if self.jornada.inicio is None:
             return
         for hito in self.cfg["hitos"]:
             if self._hito_cumplido(hito):
-                self.hitos_disparados.add(clave_hito(hito))
+                self.jornada.hitos_disparados.add(clave_hito(hito))
 
     def _gestionar_hitos(self, ahora: datetime) -> None:
         cambios = False
         for hito in self.cfg["hitos"]:
             clave = clave_hito(hito)
-            if clave in self.hitos_disparados or not self._hito_cumplido(hito):
+            if clave in self.jornada.hitos_disparados or not self._hito_cumplido(hito):
                 continue
-            self.hitos_disparados.add(clave)
+            self.jornada.hitos_disparados.add(clave)
             cambios = True
-            if self.cfg["avisos"] and not self.silenciado:
+            if self.cfg["avisos"] and not self.jornada.silenciado:
                 self._avisar(self._formatear_mensaje(hito["mensaje"]))
                 self.root.after(300, self._iniciar_destello)
 
-        auto_activo = self.descanso_auto is not None and self.descanso_auto["hasta"] is None
+        auto_activo = self.jornada.descanso_auto_activo
         if self.cfg["descanso_largo"] and self.modo == "descanso" and not auto_activo:
-            desde = self.tramos[-1][0]
+            desde = self.jornada.tramos[-1][0]
             clave = desde.isoformat()
             if (
-                clave not in self.descansos_avisados
+                clave not in self.jornada.descansos_avisados
                 and (ahora - desde).total_seconds() >= self.cfg["descanso_largo_min"] * 60
             ):
-                self.descansos_avisados.add(clave)
+                self.jornada.descansos_avisados.add(clave)
                 cambios = True
-                if not self.silenciado:
+                if not self.jornada.silenciado:
                     self._avisar(self._formatear_mensaje(self.cfg["descanso_largo_msg"]))
         if cambios:
             self._guardar_estado()
@@ -3590,7 +2715,7 @@ class BarraJornada:
         try:
             linea = {"hora": datetime.now().isoformat(timespec="seconds"),
                      "version": VERSION, "evento": evento, **datos}
-            with open(RUTA_DIAGNOSTICO_LOG, "a", encoding="utf-8") as f:
+            with open(rutas.diagnostico_log(), "a", encoding="utf-8") as f:
                 f.write(json.dumps(linea, ensure_ascii=False) + "\n")
         except OSError:
             pass
@@ -3638,37 +2763,10 @@ class BarraJornada:
         self.etiqueta.configure(bg=t["tooltip_bg"], fg=t["tooltip_fg"])
 
     def _texto_tooltip(self) -> str:
-        ahora = datetime.now()
-        descanso = self._descanso_acumulado(ahora)
-        trabajado = (ahora - self.inicio).total_seconds() - descanso
-        objetivo = self.duracion.total_seconds()
-        restante = objetivo - trabajado
-        etiqueta_modo = "Trabajo" if self.modo == "trabajo" else "Descanso"
-        base = (
-            f"{etiqueta_modo}  ·  {formatear_duracion(trabajado)} / "
-            f"{formatear_duracion(objetivo)}"
-        )
-        if descanso > 0:
-            base += f"  ·  descanso {formatear_duracion(descanso)}"
-        if restante <= 0:
-            return base + f"  ·  +{formatear_duracion(-restante)} de más"
-        salida = ahora + timedelta(seconds=restante)
-        texto = base + (
-            f"  ·  quedan {formatear_duracion(restante)} (salida {salida.strftime('%H:%M')})"
-        )
-        if self.silenciado:
-            texto += "  ·  avisos en silencio"
-        return texto
+        return self.jornada.texto_tooltip(datetime.now(), self.objetivo)
 
     def _resumen_jornada(self) -> str:
-        if self.inicio is None:
-            return "Jornada completada"
-        ahora = datetime.now()
-        texto = f"Has trabajado {formatear_corto(self._trabajado(ahora))}"
-        descanso = self._descanso_acumulado(ahora)
-        if descanso > 0:
-            texto += f"  ·  descanso {formatear_corto(descanso)}"
-        return texto
+        return self.jornada.resumen(datetime.now())
 
     # ------------------------------------------------------------------ hover
     def _bucle_hover(self) -> None:
@@ -3844,11 +2942,11 @@ class BarraJornada:
             ),
             pystray.MenuItem(
                 "Silenciar avisos hoy", self._accion(self._alternar_silencio),
-                checked=lambda _item: self.silenciado,
+                checked=lambda _item: self.jornada.silenciado,
             ),
             pystray.MenuItem(
                 "Deshacer descanso automático", self._accion(self._deshacer_descanso_auto),
-                enabled=lambda _item: self.descanso_auto is not None,
+                enabled=lambda _item: self.jornada.descanso_auto is not None,
             ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Terminar", self._accion(self._terminar)),
@@ -3857,11 +2955,7 @@ class BarraJornada:
         threading.Thread(target=self.icono.run, daemon=True).start()
 
     def _alternar_modo(self) -> None:
-        ahora = datetime.now()
-        if self.descanso_auto is not None and self.descanso_auto["hasta"] is None:
-            self.descanso_auto["hasta"] = ahora     # lo cierra el usuario a mano
-        nuevo = "descanso" if self.modo == "trabajo" else "trabajo"
-        self.tramos.append((ahora, nuevo))
+        self.jornada.alternar_modo(datetime.now())
         self._guardar_estado()
         self._recalcular()
         self._despertar_render()
@@ -3869,16 +2963,16 @@ class BarraJornada:
         self._actualizar_menu()
 
     def _alternar_silencio(self) -> None:
-        self.silenciado = not self.silenciado
+        self.jornada.silenciado = not self.jornada.silenciado
         self._guardar_estado()
         self._actualizar_menu()
         self._avisar(
-            "Avisos en silencio hasta mañana." if self.silenciado else "Avisos activados de nuevo.",
+            "Avisos en silencio hasta mañana." if self.jornada.silenciado else "Avisos activados de nuevo.",
             respetar=False,
         )
 
     def _terminar(self) -> None:
-        self._borrar_estado()
+        estado.borrar()
         try:
             self.icono.stop()
         except Exception:
