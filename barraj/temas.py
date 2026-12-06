@@ -18,6 +18,8 @@ TOKENS = (
     "barra_fondo",
 )
 
+INTERVALO_TEMA_S = 3.0              # sondeo del tema de Windows
+
 _AQUI = os.path.dirname(os.path.abspath(__file__))
 CARPETA_TEMAS = os.path.join(_AQUI, "temas")
 RUTA_PALETAS = os.path.join(_AQUI, "paletas.json")

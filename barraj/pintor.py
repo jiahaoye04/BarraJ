@@ -10,6 +10,7 @@ PERIODO_MOVIMIENTO = 8.0            # s que tarda el degradado en dar una vuelta
 
 # Brillo de la punta
 BRILLO_ANCHO = 56                   # px de estela detrás de la punta
+ESTELA_SALTO = 1.6                  # la estela es más larga en preaviso y salto
 BRILLO_HALO = 6                     # px de halo por delante de la punta
 
 
