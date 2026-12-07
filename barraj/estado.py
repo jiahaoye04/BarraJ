@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from . import rutas, tiempo
+from .azar import azar_valido
 from .config import escribir_json, leer_json, normalizar_config
 from .textos import tx
 from .tiempo import formatear_corto, formatear_duracion
@@ -20,6 +21,7 @@ class Jornada:
     hitos_disparados: set[str] = field(default_factory=set)
     descansos_avisados: set[str] = field(default_factory=set)
     silenciado: bool = False
+    azar: dict | None = None                # colores al azar de hoy y su receta
     descanso_auto: dict | None = None       # {"desde": dt, "hasta": dt | None}
 
     # ------------------------------------------------------------- consultas
@@ -148,6 +150,7 @@ class Jornada:
             "hitos_disparados": sorted(self.hitos_disparados),
             "descansos_avisados": sorted(self.descansos_avisados),
             "silenciado": self.silenciado,
+            "azar": self.azar,
             "descanso_auto": auto,
         }
 
@@ -178,6 +181,7 @@ def desde_dict(datos, preferencias: dict, hoy) -> tuple[Jornada, dict] | None:
         hitos_disparados=set(datos.get("hitos_disparados") or []),
         descansos_avisados=set(datos.get("descansos_avisados") or []),
         silenciado=bool(datos.get("silenciado", False)),
+        azar=datos["azar"] if azar_valido(datos.get("azar")) else None,
     )
     auto = datos.get("descanso_auto")
     if isinstance(auto, dict):

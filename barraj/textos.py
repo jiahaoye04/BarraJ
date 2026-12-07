@@ -76,9 +76,8 @@ ES = {
     "barra.vis_asomar_durante": "min durante",
     "barra.vis_salto": "Al pasar el ratón + aparecer con cada salto",
     "barra.vis_salto_pista": (
-        "Aparece unos segundos antes de cada salto y se esconde al terminar. "
-        "Necesita el avance por saltos (pestaña Apariencia). Recomendado con "
-        "saltos largos, de 10 min o más: con rangos cortos aparecerá cada dos por tres."
+        "Aparece antes de cada salto y se esconde al terminar. Necesita el avance por "
+        "saltos (pestaña Apariencia); mejor con saltos de 10 min o más."
     ),
     "barra.tamano": "Tamaño",
     "barra.altura": "Altura",
@@ -88,8 +87,20 @@ ES = {
     "barra.estilo": "Estilo",
     "barra.paleta": "Paleta",
     "barra.elegir_paleta": "Elegir…",
-    "barra.color_1": "Color 1",
-    "barra.color_2": "Color 2",
+    "barra.quitar_color": "−",
+    "barra.anadir_color": "+",
+    "barra.origen": "Colores de cada jornada",
+    "origen.fijo": "Los de arriba",
+    "origen.aleatorio": "Nuevos al azar",
+    "origen.favoritos": "Al azar, de mis favoritos",
+    "barra.dado": "🎲 Otros colores",
+    "barra.guardar_favorito": "Guardar esta",
+    "barra.quitar_favorito": "Quitar la última",
+    "barra.favoritos": "Favoritos: {n}",
+    "barra.origen_pista": (
+        "El dado cambia los colores solo hoy. Un favorito guarda el estilo, no los "
+        "colores: cada vez sale un degradado distinto de la misma familia."
+    ),
     "barra.restaurar": "Restaurar colores",
     "barra.vista_previa": "Vista previa",
     "estilo.plano": "Plano",
@@ -136,6 +147,10 @@ ES = {
         "Para quitar uno antes de tiempo, sacude el ratón a izquierda y derecha "
         "(→ ← →). Automática: 4 s + 0,3 s por palabra, entre 5 y 10 s."
     ),
+    "avisos.color": "Color",
+    "burbuja.tema": "Del tema",
+    "burbuja.modo": "Del modo actual",
+    "burbuja.propio": "Personalizado",
     "avisos.comportamiento": "Comportamiento",
     "avisos.no_molestar": "No molestar: aplazar avisos y celebración si hay algo a pantalla completa",
     "avisos.descanso_largo": "Aviso de descanso largo tras",
@@ -168,6 +183,18 @@ ES = {
     "tema_app.sistema": "Sistema",
     "tema_app.claro": "Claro",
     "tema_app.oscuro": "Oscuro",
+    "tema_app.medianoche": "Medianoche",
+    "tema_app.sakura": "Sakura",
+    "tema_app.bosque": "Bosque",
+    "tema_app.terminal": "Terminal",
+    "tema_app.cafe": "Café",
+    "tema_app.contraste": "Alto contraste",
+    "tema_app.propio": "Mi tema",
+    "apariencia.usar_paleta": "Usar sus colores en la barra",
+    "apariencia.crear_tema": "Crear mi tema",
+    "apariencia.desde_color": "Desde un color…",
+    "apariencia.desde_windows": "Desde Windows",
+    "apariencia.sorprendeme": "Sorpréndeme",
     "apariencia.tema_app_pista": (
         "Afecta a este diálogo, al tooltip y a los avisos. Se aplica al momento."
     ),
@@ -209,6 +236,8 @@ ES = {
     # ---------------------------------------------------------------- bandeja
     "bandeja.cambiar_modo": "Cambiar modo",
     "bandeja.configurar": "Configurar",
+    "bandeja.dado": "🎲 Otros colores para hoy",
+    "bandeja.guardar_colores": "Guardar estos colores en favoritos",
     "bandeja.probar_celebracion": "Probar celebración",
     "bandeja.silenciar": "Silenciar avisos hoy",
     "bandeja.deshacer_descanso": "Deshacer descanso automático",
@@ -232,7 +261,8 @@ ES = {
         "en el icono de la bandeja."
     ),
     "aviso.sin_inicio_windows": "No he podido cambiar el inicio con Windows.",
-    "aviso.prueba": "Así se verán los avisos.",
+    "aviso.favorito": "Guardado en favoritos 🎨",
+    "aviso.prueba": "Así se verán los avisos 👋",
     "aviso.descanso_contado": (
         "He contado {tiempo} como descanso. Si no lo era, deshazlo desde la bandeja."
     ),

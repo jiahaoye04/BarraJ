@@ -24,9 +24,11 @@ class Temas(unittest.TestCase):
         with open(RUTA, encoding="utf-8") as f:
             cls.antes = json.load(f)
 
-    def test_mismos_colores_que_la_2_1_1(self):
+    def test_mismos_colores_que_la_2_1_1_salvo_por_contraste(self):
         for nombre, colores in self.antes["temas"]["ui"].items():
             for token, color in colores.items():
+                if (nombre, token) in {("claro", "tenue"), ("oscuro", "tenue"), ("oscuro", "acento_texto")}:
+                    continue                # no llegaban a 4,5:1
                 self.assertEqual(temas.TEMAS[nombre][ANTIGUOS.get(token, token)], color, (nombre, token))
         for nombre, color in self.antes["temas"]["barra"].items():
             self.assertEqual(temas.fondo_barra(nombre), color)
@@ -43,6 +45,10 @@ class Temas(unittest.TestCase):
             with self.assertRaises(ValueError) as e:
                 temas.leer_tema(ruta)
             self.assertIn("texto", str(e.exception))
+
+
+    def test_los_temas_incluidos_son_los_que_se_pueden_elegir(self):
+        self.assertEqual(set(config.TEMAS_APP) - {"sistema", "propio"}, set(temas.TEMAS) - {"propio"})
 
 
 class Textos(unittest.TestCase):
@@ -66,6 +72,7 @@ class Textos(unittest.TestCase):
         for prefijo, valores in (
             ("estilo", config.ESTILOS_COLOR), ("hito", config.TIPOS_HITO), ("curva", config.CURVAS),
             ("tema_app", config.TEMAS_APP), ("tema_barra", config.TEMAS_BARRA), ("paleta", temas.PALETAS),
+            ("origen", config.ORIGENES_COLOR), ("burbuja", config.COLORES_BURBUJA),
         ):
             for v in valores:
                 self.assertIn(f"{prefijo}.{v}", textos.ES)

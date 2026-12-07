@@ -378,6 +378,16 @@ def _leer_tema_registro(nombre: str) -> bool | None:
         return None
 
 
+def color_acento() -> str | None:
+    """Color de acento elegido en Windows, o None si no se puede leer."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM") as clave:
+            abgr, _ = winreg.QueryValueEx(clave, "AccentColor")
+    except OSError:
+        return None
+    return "#{:02x}{:02x}{:02x}".format(abgr & 255, abgr >> 8 & 255, abgr >> 16 & 255)
+
+
 def tema_sistema_apps() -> str:
     claro = _leer_tema_registro("AppsUseLightTheme")
     return "oscuro" if claro is False else "claro"

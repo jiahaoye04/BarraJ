@@ -1,10 +1,8 @@
 """Motor de pintado: la barra entera es UNA imagen de Pillow. Sin Tk ni Windows."""
 
-import math
-
 from PIL import Image
 
-from .color import color_contraste, hex_a_rgb, mezclar_lineal, mezclar_rgb
+from .color import Degradado, color_contraste, hex_a_rgb, mezclar_rgb
 
 PERIODO_MOVIMIENTO = 8.0            # s que tarda el degradado en dar una vuelta
 
@@ -14,23 +12,22 @@ ESTELA_SALTO = 1.6                  # la estela es más larga en preaviso y salt
 BRILLO_HALO = 6                     # px de halo por delante de la punta
 
 
-def _construir_tira(c1: str, c2: str, n: int, periodo: int | None) -> Image.Image:
-    """
-    Tira de 1 px de alto. Sin periodo: degradado c1 -> c2 a lo largo de n px.
-    Con periodo: ida y vuelta c1 -> c2 -> c1 cada `periodo` px (cíclica).
-    """
-    a, b = hex_a_rgb(c1), hex_a_rgb(c2)
-    datos = []
-    for i in range(n):
-        if periodo:
-            p = (i % periodo) / periodo
-            t = 0.5 - 0.5 * math.cos(2 * math.pi * p)
-        else:
-            t = i / (n - 1) if n > 1 else 0.0
-        datos.append(mezclar_lineal(a, b, t))
-    img = Image.new("RGB", (n, 1))
-    img.putdata(datos)
-    return img
+PASOS_DEGRADADO = 512               # se calculan estos colores y se estiran al ancho
+
+
+def _construir_tira(colores, n: int, ciclica: bool) -> Image.Image:
+    """Tira de 1 px de alto: los colores a lo largo de n px, o dos vueltas cíclicas."""
+    degradado = Degradado(colores, ciclico=ciclica)
+    pasos = min(PASOS_DEGRADADO, max(2, n))
+    img = Image.new("RGB", (pasos, 1))
+    img.putdata([degradado.en(i / (pasos if ciclica else pasos - 1)) for i in range(pasos)])
+    img = img.resize((n, 1), Image.Resampling.BILINEAR)
+    if not ciclica:
+        return img
+    doble = Image.new("RGB", (2 * n, 1))
+    doble.paste(img, (0, 0))
+    doble.paste(img, (n, 0))
+    return doble
 
 
 def recortar_segmentos(segmentos: list, px: int) -> list:
@@ -48,22 +45,17 @@ class PintorBarra:
         self._cache.clear()
 
     def _tira(self, estilo: dict, ancho: int, progreso: float) -> Image.Image:
-        tipo, c1, c2 = estilo["tipo"], estilo["c1"], estilo["c2"]
+        tipo, colores = estilo["tipo"], tuple(estilo["colores"])
+        if tipo == "plano":
+            return Image.new("RGB", (ancho, 1), hex_a_rgb(colores[0]))
         if tipo == "cambiante":
-            color = mezclar_lineal(hex_a_rgb(c1), hex_a_rgb(c2), progreso)
-            return Image.new("RGB", (ancho, 1), color)
-        clave = (tipo, c1, c2, ancho)
+            return Image.new("RGB", (ancho, 1), Degradado(colores).en(progreso))
+        clave = (tipo, colores, ancho)
         tira = self._cache.get(clave)
         if tira is None:
             if len(self._cache) > 24:
                 self._cache.clear()
-            if tipo == "degradado":
-                tira = _construir_tira(c1, c2, ancho, None)
-            elif tipo == "movimiento":
-                tira = _construir_tira(c1, c2, ancho * 2, ancho)
-            else:
-                tira = Image.new("RGB", (ancho, 1), hex_a_rgb(c1))
-            self._cache[clave] = tira
+            tira = self._cache[clave] = _construir_tira(colores, ancho, tipo == "movimiento")
         return tira
 
     def pintar(

@@ -1,0 +1,8 @@
+{
+  "nombre": "Café",
+  "base": "claro",
+  "semillas": {
+    "acento": "#8a5a34",
+    "tinte": "#c08a50"
+  }
+}

@@ -7,6 +7,7 @@ import shutil
 import time
 
 from . import rutas
+from .azar import receta_valida
 from .color import color_valido
 from .textos import tx
 from .tiempo import CURVAS, minutos_hhmm
@@ -24,8 +25,15 @@ ALTURA_MIN, ALTURA_MAX = 2, 8
 ESTILOS_COLOR = ("plano", "degradado", "cambiante", "movimiento")
 VISIBILIDADES = ("siempre", "auto", "asomar", "salto")
 POSICIONES_AVISO = ("cursor", "barra")
-TEMAS_APP = ("sistema", "claro", "oscuro")
+TEMAS_APP = (
+    "sistema", "claro", "oscuro", "medianoche", "sakura", "bosque", "terminal", "cafe",
+    "contraste", "propio",
+)
 TEMAS_BARRA = ("app", "sistema", "claro", "oscuro", "ninguno")
+COLORES_BURBUJA = ("tema", "modo", "propio")
+ORIGENES_COLOR = ("fijo", "aleatorio", "favoritos")
+COLORES_MIN, COLORES_MAX = 2, 5
+FAVORITOS_MAX = 24
 MODOS_BRILLO = ("continuo", "pixeles", "minutos")
 CELEBRACIONES = ("emojis", "emojis_propios", "imagen", "texto", "minimalista", "ninguna")
 TIPOS_HITO = ("porcentaje", "trabajado", "restante")
@@ -59,8 +67,10 @@ def config_por_defecto() -> dict:
         "asomar_seg": 5,
         "altura": ALTURA_DEF,
         "marcas_hora": False,
-        "estilo_trabajo": {"tipo": "plano", "c1": COLOR_TRABAJO_DEF, "c2": COLOR_TRABAJO2_DEF},
-        "estilo_descanso": {"tipo": "plano", "c1": COLOR_DESCANSO_DEF, "c2": COLOR_DESCANSO2_DEF},
+        "estilo_trabajo": {"tipo": "plano", "colores": [COLOR_TRABAJO_DEF, COLOR_TRABAJO2_DEF]},
+        "estilo_descanso": {"tipo": "plano", "colores": [COLOR_DESCANSO_DEF, COLOR_DESCANSO2_DEF]},
+        "origen_color": "fijo",             # o uno nuevo al azar cada jornada
+        "favoritos": [],                    # recetas, no colores
         "brillo": True,
         "brillo_modo": "minutos",
         "brillo_px_min": 20,
@@ -73,7 +83,10 @@ def config_por_defecto() -> dict:
         "aviso_posicion": "cursor",
         "aviso_segundos": 0,                # 0 = automática según el texto
         "tema_app": "sistema",
+        "tema_propio": {"base": "oscuro", "acento": COLOR_TRABAJO2_DEF, "tinte": COLOR_TRABAJO2_DEF},
         "tema_barra": "app",
+        "burbuja_color": "tema",
+        "burbuja_fondo": COLOR_TRABAJO_DEF,
         "atenuacion": 15,
         "avisos": True,
         "hitos": [dict(h) for h in HITOS_DEF],
@@ -109,11 +122,26 @@ def _texto(valor, defecto: str) -> str:
 
 def _estilo(valor, defecto: dict) -> dict:
     if not isinstance(valor, dict):
+        return copy.deepcopy(defecto)
+    colores = valor.get("colores")
+    if isinstance(colores, list):
+        colores = [c for c in (color_valido(c, "") for c in colores) if c][:COLORES_MAX]
+    else:                                   # hasta la 3.0: c1 y c2
+        c1, c2 = defecto["colores"][:2]
+        colores = [color_valido(valor.get("c1"), c1), color_valido(valor.get("c2"), c2)]
+    if len(colores) < COLORES_MIN:
+        colores = list(defecto["colores"])
+    return {"tipo": _opcion(valor.get("tipo"), ESTILOS_COLOR, defecto["tipo"]), "colores": colores}
+
+
+def _tema_propio(valor, defecto: dict) -> dict:
+    if not isinstance(valor, dict):
         return dict(defecto)
+    acento = color_valido(valor.get("acento"), defecto["acento"])
     return {
-        "tipo": _opcion(valor.get("tipo"), ESTILOS_COLOR, defecto["tipo"]),
-        "c1": color_valido(valor.get("c1"), defecto["c1"]),
-        "c2": color_valido(valor.get("c2"), defecto["c2"]),
+        "base": _opcion(valor.get("base"), ("claro", "oscuro"), defecto["base"]),
+        "acento": acento,
+        "tinte": color_valido(valor.get("tinte"), acento),
     }
 
 
@@ -135,7 +163,7 @@ def _hitos(valor, defecto: list) -> list:
 def normalizar_config(datos, base: dict | None = None) -> dict:
     """
     Valida un diccionario de configuración clave a clave; lo que falte o no
-    sea válido se toma de `base`. Migra el formato de la v1.x.
+    sea válido se toma de `base`. Migra los formatos de la v1.x y de la 2.0 a la 3.0.
     """
     base = copy.deepcopy(base) if base else config_por_defecto()
     if not isinstance(datos, dict):
@@ -145,11 +173,11 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     # Migración v1.x: colores planos sueltos -> estilos por modo
     if "estilo_trabajo" not in d and "color_trabajo" in d:
         d["estilo_trabajo"] = {
-            "tipo": "plano", "c1": d.get("color_trabajo"), "c2": base["estilo_trabajo"]["c2"],
+            "tipo": "plano", "c1": d.get("color_trabajo"), "c2": base["estilo_trabajo"]["colores"][1],
         }
     if "estilo_descanso" not in d and "color_descanso" in d:
         d["estilo_descanso"] = {
-            "tipo": "plano", "c1": d.get("color_descanso"), "c2": base["estilo_descanso"]["c2"],
+            "tipo": "plano", "c1": d.get("color_descanso"), "c2": base["estilo_descanso"]["colores"][1],
         }
 
     c = {}
@@ -168,6 +196,12 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     c["marcas_hora"] = bool(d.get("marcas_hora", base["marcas_hora"]))
     c["estilo_trabajo"] = _estilo(d.get("estilo_trabajo"), base["estilo_trabajo"])
     c["estilo_descanso"] = _estilo(d.get("estilo_descanso"), base["estilo_descanso"])
+    c["origen_color"] = _opcion(d.get("origen_color"), ORIGENES_COLOR, base["origen_color"])
+    favoritos = d.get("favoritos", base["favoritos"])
+    c["favoritos"] = (
+        [dict(r) for r in favoritos if receta_valida(r)][-FAVORITOS_MAX:]
+        if isinstance(favoritos, list) else base["favoritos"]
+    )
     c["brillo"] = bool(d.get("brillo", base["brillo"]))
     c["brillo_modo"] = _opcion(d.get("brillo_modo"), MODOS_BRILLO, base["brillo_modo"])
     c["saltos"] = bool(d.get("saltos", base["saltos"]))
@@ -185,6 +219,9 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     if c["brillo_min_min"] > c["brillo_min_max"]:
         c["brillo_min_min"], c["brillo_min_max"] = c["brillo_min_max"], c["brillo_min_min"]
     c["tema_app"] = _opcion(d.get("tema_app"), TEMAS_APP, base["tema_app"])
+    c["tema_propio"] = _tema_propio(d.get("tema_propio"), base["tema_propio"])
+    c["burbuja_color"] = _opcion(d.get("burbuja_color"), COLORES_BURBUJA, base["burbuja_color"])
+    c["burbuja_fondo"] = color_valido(d.get("burbuja_fondo"), base["burbuja_fondo"])
     c["tema_barra"] = _opcion(d.get("tema_barra"), TEMAS_BARRA, base["tema_barra"])
     c["atenuacion"] = entero(d.get("atenuacion"), 0, 40, base["atenuacion"])
     c["avisos"] = bool(d.get("avisos", base["avisos"]))
@@ -248,7 +285,7 @@ def cargar_preferencias() -> dict:
 
 
 def guardar_preferencias(cfg: dict) -> bool:
-    return escribir_json(rutas.preferencias(), dict(cfg, version=2))
+    return escribir_json(rutas.preferencias(), dict(cfg, version=3))
 
 
 class VigiaPreferencias:

@@ -29,9 +29,9 @@ def crear_icono(ruta: str) -> None:
     img = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     caja = (48, 48, lado - 48, lado - 48)
-    d.ellipse(caja, fill=estilo["c1"])
+    d.ellipse(caja, fill=estilo["colores"][0])
     if estilo["tipo"] != "plano":
-        d.pieslice(caja, -90, 90, fill=estilo["c2"])
+        d.pieslice(caja, -90, 90, fill=estilo["colores"][1])
     img = img.resize((256, 256), Image.Resampling.LANCZOS)
     img.save(ruta, sizes=[(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 256)])
 

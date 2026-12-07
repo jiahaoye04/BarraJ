@@ -85,7 +85,7 @@ class Fichero(ConCarpeta):
             "tramos": [{"desde": h(9).isoformat(), "modo": "trabajo"}],
         }, config.config_por_defecto(), HOY.date())
         self.assertEqual(cfg["duracion_min"], 420)
-        self.assertEqual(cfg["estilo_trabajo"]["c1"], "#112233")
+        self.assertEqual(cfg["estilo_trabajo"]["colores"][0], "#112233")
         self.assertFalse(leida.completada)
 
     def test_estados_rotos(self):

@@ -9,13 +9,13 @@ from PIL import Image, ImageDraw, ImageFont, ImageTk
 from .color import hex_a_rgb
 from .emojis import EMOJIS_DEF, separar_emojis
 from .temas import TEMAS
+from .texto_color import RUTA_FUENTE_EMOJI
 from .textos import tx
 from .ventanas import COLOR_CLAVE, VentanaFlotante, medir_texto, rect_redondeado
 from .winapi import forzar_topmost, tamano_pantalla
 
 # Celebración final
 NUM_PARTICULAS = 45
-RUTA_FUENTE_EMOJI = r"C:\Windows\Fonts\seguiemj.ttf"
 INTERVALO_PARTICULAS_MS = 33
 
 
