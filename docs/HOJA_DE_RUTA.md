@@ -10,7 +10,7 @@ empieza la siguiente hasta que el autor haya probado la anterior.
 | **3.0.0** | «Cimientos» | Nombre BarraJ, módulos, temas como datos, recarga en caliente, textos centralizados, `.exe`, inicio con Windows, README en inglés |
 | **3.1.0** | «Color» | Degradados de varios colores, aleatorio con dado y favoritos, 8 temas y generador, color de la viñeta, emojis a color |
 | **3.2.0** | «Monitores» | Tres modos de monitor; micrófono o cámara en uso evitan el descanso automático |
-| **4.0.0** | «Interfaz nueva» | Configuración en HTML/CSS con pywebview, y **Mis gastos**. Empieza solo cuando el autor lo pida |
+| **4.0.0** | «Interfaz nueva» | Configuración en HTML/CSS con pywebview, y **Mis gastos** |
 
 Los nombres de versión son provisionales: propón uno al empezar cada una.
 
@@ -253,9 +253,8 @@ no importa ni `tkinter` ni `ctypes`, para poder probarlo en cualquier sistema.
 
 ## 4.0.0 · «Interfaz nueva» y Mis gastos
 
-> **No empezar hasta que el autor lo pida expresamente.** La lógica de Mis
-> gastos (cálculos, bolsas de horas y sorteo) sí puede adelantarse en un
-> módulo sin interfaz y con pruebas, si el autor lo pide.
+> Hecha. Lo que se decidió al programarla está en las
+> [notas técnicas](NOTAS_TECNICAS.md).
 
 ### Interfaz de configuración en HTML/CSS
 

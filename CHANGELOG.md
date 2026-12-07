@@ -16,6 +16,34 @@ Las decisiones técnicas, en [`docs/NOTAS_TECNICAS.md`](docs/NOTAS_TECNICAS.md).
 
 ---
 
+## [4.0.0] — 2026-12-07 · «Interfaz nueva»
+
+[Notas de la versión completas →](docs/notas-de-version/4.0.0.md)
+
+### Añadido
+
+- **Mis gastos**: lo que se gana con la barra encendida va pagando los gastos, en
+  un orden que se sortea cada mes. Con burbujas, una línea en el tooltip y una
+  entrada en la bandeja. Viene apagado.
+- **Metas**, con fecha (una cuota cada mes) o sin ella (una parte de lo que
+  sobra).
+- Los días sin BarraJ se completan con el horario. En vacaciones, esas horas
+  pagan lo que ya no da tiempo a pagar.
+
+### Cambiado
+
+- **Configurar** es una ventana nueva, en HTML y CSS, con siete páginas, los temas
+  a la vista y un mapa de monitores.
+- Al abrir BarraJ por segunda vez con Configurar abierto y la barra en espera, la
+  ventana pasa al frente.
+- Desde el código hacen falta **Python 3.11 o superior** y `pywebview`.
+
+### Eliminado
+
+- La ventana de configuración anterior, en tkinter.
+
+---
+
 ## [3.2.0] — 2026-12-07 · «Monitores»
 
 [Notas de la versión completas →](docs/notas-de-version/3.2.0.md)
@@ -316,6 +344,7 @@ Primera versión.
 - Tooltip con el tiempo restante.
 - Progreso del día guardado entre reinicios.
 
+[4.0.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v4.0.0
 [3.2.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v3.2.0
 [3.1.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v3.1.0
 [3.0.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v3.0.0

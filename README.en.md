@@ -2,10 +2,10 @@
 
 # BarraJ
 
-![Version](https://img.shields.io/badge/version-3.2.0-2f81f7)
-![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
+![Version](https://img.shields.io/badge/version-4.0.0-2f81f7)
+![Python](https://img.shields.io/badge/python-3.11%2B-3776ab)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011-555555)
-![Dependencies](https://img.shields.io/badge/dependencies-pystray%20%C2%B7%20pillow-2e8b57)
+![Dependencies](https://img.shields.io/badge/dependencies-pystray%20%C2%B7%20pillow%20%C2%B7%20pywebview-2e8b57)
 
 **A very thin bar above the taskbar that fills up over your workday.**
 
@@ -17,18 +17,19 @@ doesn't get in the way: clicks go straight through.
 - Breaks don't count as work: your finishing time is recalculated for you.
 - A bubble next to the cursor tells you when you are halfway or have 10 minutes
   left.
+- If you like, it tells you which expense each hour is paying for.
 - And when you finish, it celebrates.
 
 > **The app is in Spanish for now.** This page gives the labels as they appear
 > on screen, with a translation.
 
-> ### 🆕 New in 3.2 · “Monitores” (Monitors)
+> ### 🆕 New in 4.0 · “Interfaz nueva” (New interface)
 >
-> The bar on **the monitor you choose**, **following the mouse** or **chained**
-> across all your screens. And **calls** no longer count as breaks.
+> A **new settings window**, in the style of Windows 11, and **Mis gastos** (my
+> expenses): what you earn pays your expenses, one by one, and your goals.
 >
-> [Read the release notes →](docs/notas-de-version/3.2.0.en.md) ·
-> [New in 3.1 →](docs/notas-de-version/3.1.0.en.md)
+> [Read the release notes →](docs/notas-de-version/4.0.0.en.md) ·
+> [New in 3.2 →](docs/notas-de-version/3.2.0.en.md)
 
 ---
 
@@ -44,6 +45,7 @@ doesn't get in the way: clicks go straight through.
 - [Milestone bubbles](#milestone-bubbles)
 - [Glow and jumps](#glow-and-jumps)
 - [Themes](#themes)
+- [My expenses](#my-expenses)
 - [When your workday ends](#when-your-workday-ends)
 - [FAQ](#faq)
 - [Troubleshooting](#troubleshooting)
@@ -56,12 +58,12 @@ doesn't get in the way: clicks go straight through.
 
 **Windows 11.** Nothing else, if you use `BarraJ.exe`.
 
-To run it from the source code you also need **Python 3.10 or later**, from the
-official [python.org](https://www.python.org/downloads/) installer, and two
+To run it from the source code you also need **Python 3.11 or later**, from the
+official [python.org](https://www.python.org/downloads/) installer, and three
 libraries:
 
 ```
-pip install pystray pillow
+pip install pystray pillow pywebview
 ```
 
 ---
@@ -112,13 +114,12 @@ The installed version is shown at the bottom left of **Configurar**.
      `9,30` all work.
    - **Trabajo efectivo** (working time): how long you want to work today. `8`
      or `8:30`.
-3. Click **Aceptar** (OK). The bar appears at the bottom and starts to fill.
+3. Click **Empezar jornada** (start workday). The bar appears at the bottom and starts to fill.
 
 That's it. There is nothing else to do during the day.
 
-> **Don't want to fill it all in every morning?** Tick **Recordar esta
-> configuración para los próximos días** (remember these settings) and it will
-> be filled in tomorrow. The default is 8:30 hours. And if you turn on
+> **Don't want to fill it all in every morning?** Turn on **Recordar para los
+> próximos días** (remember for the coming days) and it will be filled in tomorrow. The default is 8:30 hours. And if you turn on
 > [starting with Windows](#starting-with-windows), it can start on its own.
 
 ---
@@ -135,6 +136,7 @@ control for the app.
 |---|---|
 | **Cambiar modo** (switch mode) | The same as a left click. |
 | **Configurar** (settings) | Opens the settings window. |
+| **Mis gastos** (my expenses) | Opens that settings page. |
 | **🎲 Otros colores para hoy** (other colours for today) | Changes the bar's colours for random ones. |
 | **Guardar estos colores en favoritos** (save to favourites) | Saves the style of today's random colours. |
 | **Probar celebración** (test celebration) | Plays the chosen celebration, so you can see it without waiting. |
@@ -180,7 +182,7 @@ In **Configurar → General → Arranque** (startup):
 
 - **Iniciar con Windows** (start with Windows): BarraJ opens when you sign in
   and asks for your start time.
-- **Empezar sola con la hora de encendido** (start on its own): it doesn't ask.
+- **Empezar sola** (start on its own): it doesn't ask.
   The workday starts at the time you sign in or come back to the computer, and a
   bubble tells you. If it's wrong, change it in **Configurar**.
 
@@ -196,8 +198,12 @@ hours without using the computer, and never on its own before 5:00.
 
 ## Settings
 
-There are five tabs. You see almost every visual change **live** on the bar as
+![The Apariencia page](docs/img/apariencia.png)
+
+There are seven pages. You see almost every visual change **live** on the bar as
 you make it; **Cancelar** (cancel) puts everything back.
+
+Unless **Recordar para los próximos días** is on, changes are for today only.
 
 ### General
 
@@ -221,8 +227,8 @@ you make it; **Cancelar** (cancel) puts everything back.
 |---|---|
 | **Siempre visible** (always visible) | It is there all day. |
 | **Oculta** (hidden) | Slides up when you rest the mouse on the bottom edge and hides 5 seconds after you move away. |
-| **Oculta + asomar** (hidden + peek) | It also peeks out by itself every N minutes for a few seconds. |
-| **Oculta + aparecer con cada salto** (hidden + appear with each jump) | Appears 2 s before each jump and hides afterwards. Only with jumps turned on; best with jumps of 10 minutes or more. |
+| **Oculta, y se asoma de vez en cuando** (hidden, and peeks) | It also peeks out by itself every N minutes for a few seconds. |
+| **Oculta, y aparece con cada salto** (hidden, and appears with each jump) | Appears 2 s before each jump and hides afterwards. Only with jumps turned on; best with jumps of 10 minutes or more. |
 
 - **Height** from 2 to 8 pixels, adapted to each display's scaling, and **marks** for each hour worked.
 - **Work colour** and **break colour**, each with its own style:
@@ -238,9 +244,9 @@ you make it; **Cancelar** (cancel) puts everything back.
   Grafito.
 - **Colores de cada jornada** (colours for each workday): yours, **new at
   random**, or random ones based on **your favourites**. The dice 🎲 change them
-  for today only. *Guardar esta* saves the style, not the colours: each time you
+  for today only. *Guardar en favoritos* saves the style, not the colours: each time you
   get a different gradient of the same family.
-- Animated **preview**.
+- Animated **preview**, above the buttons.
 
 ### Monitores (monitors)
 
@@ -248,14 +254,14 @@ you make it; **Cancelar** (cancel) puts everything back.
 |---|---|
 | **En un monitor fijo** (fixed) | The one you choose. By default, the main one. |
 | **Siguiendo al ratón** (following the mouse) | Moves to the cursor's monitor once it has been there for a second. |
-| **En varios, en cadena** (chained) | The workday is split equally between the ones you tick, in the order you set. |
+| **En varios monitores, en cadena** (chained) | The workday is split equally between the ones you choose on the map, in the order you click them. |
 
 If you unplug a chosen monitor, the bar stays on the others or goes back to the
 main one, and returns by itself when you plug it in.
 
-### Avisos, Celebración and Apariencia
+### Avisos, Celebración, Apariencia and Mis gastos
 
-Bubbles, celebration and appearance each have their own section below.
+Bubbles, celebration, appearance and expenses each have their own section below.
 
 ---
 
@@ -273,14 +279,14 @@ A bubble tells you when you reach a point you choose. By default it appears
   10 s. You can also set a fixed time.
 
 If you prefer it above the tip of the bar, change it in **Configurar → Avisos →
-Mostrar**. Below that you choose its **colour**: from the theme, from the current
+Dónde salen**. Below that you choose its **colour**: from the theme, from the current
 mode or custom.
 
-On the same tab, each milestone has a type, a value and a message:
+On the same page, each milestone has a type, a value and a message:
 
 | Type | Value | Appears when… |
 |---|---|---|
-| **% jornada** (% of the workday) | `25` | you have done 25 % of your working time |
+| **% de la jornada** (% of the workday) | `25` | you have done 25 % of your working time |
 | **Trabajado** (worked) | `6:00` | you have worked 6 hours |
 | **Restante** (remaining) | `0:30` | there are 30 minutes left |
 
@@ -304,9 +310,9 @@ The **glow** is a comet-like flash at the tip of the bar:
 
 | Mode | When it flashes |
 |---|---|
-| **Continuo** (continuous) | With every pixel it advances. |
-| **Cada X a Y píxeles** (every X to Y pixels) | Each time the bar covers that distance. |
-| **Cada N a M minutos** (every N to M minutes) | At that interval. Every 5 minutes by default. |
+| **En cada píxel** (every pixel) | With every pixel it advances. |
+| **Por píxeles** (by pixels) | Each time the bar covers that distance. |
+| **Por minutos** (by minutes) | At that interval. Every 5 minutes by default. |
 
 With two different values, each flash picks one at random within the range; with
 equal values, the interval is fixed.
@@ -335,16 +341,46 @@ always use the real time.
 - **Crear mi tema** (create my theme): from a colour, from the Windows accent
   colour or with **Sorpréndeme** (surprise me). Text is adjusted automatically so
   that it is easy to read.
-- **Usar sus colores en la barra**: makes the bar match the theme.
-- **Bar theme**, set separately:
+- **Colores del tema en la barra**: makes the bar match the theme.
+- **Fondo de la barra** (bar background), set separately:
 
 | Option | What it does |
 |---|---|
 | **Igual que la app** (same as the app) | Follows the theme above. |
-| **Sistema** (system) | Follows the Windows **taskbar**, which can differ from the apps. |
+| **Como la barra de tareas** (like the taskbar) | Follows the Windows taskbar, which can differ from the apps. |
 | **Claro** (light) | Light background. |
 | **Oscuro** (dark) | Dark background and **dimmed** colours, to avoid glare (0–40 %, adjustable). |
-| **Sin tema** (no theme) | Colours exactly as they are. |
+| **Sin tema, colores tal cual** (no theme) | Colours exactly as they are. |
+
+---
+
+## My expenses
+
+![The Mis gastos page, with made-up data](docs/img/mis-gastos.png)
+
+Optional, in **Configurar → Mis gastos**. Enter your **pay** (net per month or per
+hour), your **schedule** and your **expenses**, and each hour with the bar running
+will pay for one:
+
+- Each expense is shown **as working time**.
+- The order is **drawn at random each month**.
+- A bubble tells you when you start and finish paying each one, and the bar's
+  tooltip says which one is being paid.
+- **Days when you don't open BarraJ** are filled in with your schedule: they count
+  as earned, but don't pay. If a holiday leaves no time to pay for everything,
+  those hours cover the rest.
+
+**Goals** (*metas*) are one-off purchases:
+
+| | What it does |
+|---|---|
+| **With a date** | Puts aside an instalment each month, which joins the draw. |
+| **Without a date** | Takes a share of what is left over (25 % by default) and estimates when you will get there. |
+
+A ⚠️ warns you if your expenses exceed what you earn or if a goal doesn't fit. The
+month can start on any day, such as the day you get paid.
+
+The figures are a guide: BarraJ doesn't connect to your bank or to the internet.
 
 ---
 
@@ -355,10 +391,10 @@ When you complete your hours you get the **celebration**, which you choose in
 
 | Style | What you see |
 |---|---|
-| **Emojis** | A shower of emojis. |
-| **Emojis propios** (your own emojis) | The same shower, with yours. |
-| **Imagen PNG** (PNG image) | Your image falling in several sizes. |
-| **Texto** (text) | A card with your message and a summary of the day. |
+| **Lluvia de emojis** (emoji shower) | A shower of emojis. |
+| **Lluvia con tus emojis** (your own emojis) | The same shower, with yours. |
+| **Lluvia con una imagen** (image) | Your image falling in several sizes. |
+| **Tarjeta con un texto** (text card) | A card with your message and a summary of the day. |
 | **Minimalista** (minimal) | A discreet bubble, wherever your bubbles appear. |
 | **Ninguna** (none) | Nothing. |
 
@@ -413,9 +449,14 @@ have turned on **Empezar sola**.
 ## Troubleshooting
 
 **Nothing happens when I double-click `BarraJ.bat`.**
-Usually `pystray` or `pillow` is missing (see [Requirements](#requirements)) or
+Usually a library is missing (see [Requirements](#requirements)) or
 Windows can't find Python. In the second case, edit `BarraJ.bat` with Notepad and
 put the full path to your `pythonw.exe` in the `set "PYTHONW=..."` line.
+
+**The settings window doesn't open.**
+It needs **Microsoft Edge WebView2**. It comes with Windows 11; if you have removed
+it, install it from Microsoft's website. Meanwhile, the bar works with the last
+remembered settings.
 
 **The bar is frozen or you can't find the icon.**
 Double-click **`BarraJ-cerrar.bat`**. It asks for confirmation (`S` = yes,
@@ -436,6 +477,8 @@ Everything stays on your computer, in `%APPDATA%\BarraJ\`:
 |---|---|---|
 | `preferencias.json` | Your remembered settings | Never, unless you delete it |
 | `estado.json` | Today's progress | With *Terminar*, or when it closes by itself at the end of the day; it is no longer used the next day |
+| `gastos.json` | Your pay, schedule, expenses and goals | Never, unless you delete it |
+| `gastos_estado.json` | The month's hours, the draw and what you have saved for goals | Never, unless you delete it |
 
 They are written safely: a sudden shutdown won't leave them half-written. If you
 edit `preferencias.json` by hand, the changes apply immediately.
@@ -449,7 +492,8 @@ backup. You can delete it whenever you like.
 
 | Version | Date | Main changes |
 |---------|------|--------------|
-| **3.2.0** | 2026-12-07 | Fixed monitor, following the mouse or chained; calls are not breaks · [notes](docs/notas-de-version/3.2.0.en.md) |
+| **4.0.0** | 2026-12-07 | New settings window, expenses and goals · [notes](docs/notas-de-version/4.0.0.en.md) |
+| 3.2.0 | 2026-12-07 | Fixed monitor, following the mouse or chained; calls are not breaks · [notes](docs/notas-de-version/3.2.0.en.md) |
 | 3.1.0 | 2026-12-07 | Random colours, favourites, 5-colour gradients, 8 themes and a generator · [notes](docs/notas-de-version/3.1.0.en.md) |
 | 3.0.0 | 2026-12-07 | `BarraJ.exe`, starting with Windows, automatic start, a single name · [notes](docs/notas-de-version/3.0.0.en.md) |
 | 2.1.1 | 2026-12-04 | A short zigzag dismisses bubbles instantly · [notes (Spanish)](docs/notas-de-version/2.1.1.md) |

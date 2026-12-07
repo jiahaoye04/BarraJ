@@ -2,10 +2,10 @@
 
 # BarraJ
 
-![Versión](https://img.shields.io/badge/versi%C3%B3n-3.2.0-2f81f7)
-![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-4.0.0-2f81f7)
+![Python](https://img.shields.io/badge/python-3.11%2B-3776ab)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows%2011-555555)
-![Dependencias](https://img.shields.io/badge/dependencias-pystray%20%C2%B7%20pillow-2e8b57)
+![Dependencias](https://img.shields.io/badge/dependencias-pystray%20%C2%B7%20pillow%20%C2%B7%20pywebview-2e8b57)
 
 **Una barra finísima encima de la barra de tareas que se llena a lo largo de
 tu jornada laboral.**
@@ -18,15 +18,16 @@ atraviesan.
 - El descanso no cuenta como trabajo: tu hora de salida se recalcula sola.
 - Te avisa con una burbuja junto al cursor cuando llevas la mitad o te
   quedan 10 minutos.
+- Si quieres, te dice qué gasto estás pagando con cada hora.
 - Y al terminar, lo celebra.
 
-> ### 🆕 Novedades de la 3.2 · «Monitores»
+> ### 🆕 Novedades de la 4.0 · «Interfaz nueva»
 >
-> La barra, en **el monitor que elijas**, **siguiendo al ratón** o **en cadena**
-> por todas tus pantallas. Y las **llamadas** ya no cuentan como descanso.
+> Una **ventana de configuración nueva**, al estilo de Windows 11, y **Mis
+> gastos**: lo que ganas va pagando tus gastos, uno a uno, y tus metas.
 >
-> [Leer las notas de la versión →](docs/notas-de-version/3.2.0.md) ·
-> [Novedades de la 3.1 →](docs/notas-de-version/3.1.0.md)
+> [Leer las notas de la versión →](docs/notas-de-version/4.0.0.md) ·
+> [Novedades de la 3.2 →](docs/notas-de-version/3.2.0.md)
 
 ---
 
@@ -42,6 +43,7 @@ atraviesan.
 - [Avisos de hito](#avisos-de-hito)
 - [Brillo y avance por saltos](#brillo-y-avance-por-saltos)
 - [Temas](#temas)
+- [Mis gastos](#mis-gastos)
 - [Al terminar la jornada](#al-terminar-la-jornada)
 - [Preguntas frecuentes](#preguntas-frecuentes)
 - [Si algo falla](#si-algo-falla)
@@ -54,12 +56,12 @@ atraviesan.
 
 **Windows 11.** Nada más, si usas `BarraJ.exe`.
 
-Para ejecutarla desde el código hace falta también **Python 3.10 o superior**,
+Para ejecutarla desde el código hace falta también **Python 3.11 o superior**,
 del instalador oficial de [python.org](https://www.python.org/downloads/), y
-dos librerías:
+tres librerías:
 
 ```
-pip install pystray pillow
+pip install pystray pillow pywebview
 ```
 
 ---
@@ -111,13 +113,12 @@ La versión instalada aparece abajo a la izquierda en **Configurar**.
    - **Hora de inicio**: a qué hora has empezado. Vale `9`, `9:30`, `9.30` o
      `9,30`.
    - **Trabajo efectivo**: cuántas horas quieres trabajar hoy. `8` o `8:30`.
-3. Pulsa **Aceptar**. La barra aparece abajo y empieza a llenarse.
+3. Pulsa **Empezar jornada**. La barra aparece abajo y empieza a llenarse.
 
 Y ya está. No hay que hacer nada más durante el día.
 
-> **Que no te lo pregunte todo cada mañana.** Marca **Recordar esta
-> configuración para los próximos días** y mañana vendrá todo rellenado. De
-> fábrica son 8:30 horas. Y si activas
+> **Que no te lo pregunte todo cada mañana.** Activa **Recordar para los próximos
+> días** y mañana vendrá todo rellenado. De fábrica son 8:30 horas. Y si activas
 > [el inicio con Windows](#inicio-con-windows), puede empezar sola.
 
 ---
@@ -134,6 +135,7 @@ distancia del programa.
 |---|---|
 | **Cambiar modo** | Lo mismo que el clic izquierdo. |
 | **Configurar** | Abre la ventana de configuración. |
+| **Mis gastos** | Abre esa página de la configuración. |
 | **🎲 Otros colores para hoy** | Cambia los colores de la barra por otros al azar. |
 | **Guardar estos colores en favoritos** | Guarda el estilo de los colores al azar de hoy. |
 | **Probar celebración** | Lanza la celebración elegida, para verla sin esperar. |
@@ -181,7 +183,7 @@ En **Configurar → General → Arranque**:
 
 - **Iniciar con Windows**: BarraJ se abre al iniciar sesión y te pide la hora
   de inicio.
-- **Empezar sola con la hora de encendido**: no pregunta. La jornada empieza
+- **Empezar sola**: no pregunta. La jornada empieza
   con la hora a la que inicias sesión o vuelves al equipo, y un aviso te la
   dice. Si no es correcta, cámbiala en **Configurar**.
 
@@ -197,8 +199,12 @@ horas sin tocar el equipo, y nunca empieza solo antes de las 5:00.
 
 ## Configuración
 
-Cinco pestañas. Casi todo lo visual se ve **en directo** en la barra mientras
+![La página Apariencia](docs/img/apariencia.png)
+
+Siete páginas. Casi todo lo visual se ve **en directo** en la barra mientras
 tocas; **Cancelar** lo deja todo como estaba.
+
+Sin **Recordar para los próximos días**, los cambios valen solo para hoy.
 
 ### General
 
@@ -208,8 +214,8 @@ tocas; **Cancelar** lo deja todo como estaba.
   - *Equilibrado*: lento al principio y rápido al final, que es como se
     siente el día. Cuatro intensidades: Lineal, Suave, Media, Fuerte. De
     serie, la que mejor encaja con tus horas.
-- **Al completar la jornada**: celebrar y cerrar, o celebrar y **seguir
-  contando horas extra**.
+- **Al completar la jornada**: celebrar y cerrar, o celebrar y **contar horas
+  extra**.
 - **Inactividad**: descanso automático.
 - **Arranque**: [inicio con Windows](#inicio-con-windows) y empezar sola.
 
@@ -221,8 +227,8 @@ tocas; **Cancelar** lo deja todo como estaba.
 |---|---|
 | **Siempre visible** | Está ahí todo el día. |
 | **Oculta** | Sube al dejar el ratón en el borde de abajo y se esconde 5 segundos después de quitarlo. |
-| **Oculta + asomar** | Además, se asoma sola cada N minutos durante unos segundos. |
-| **Oculta + aparecer con cada salto** | Aparece 2 s antes de cada salto y se esconde al terminar. Solo con el avance por saltos; mejor con saltos de 10 min o más. |
+| **Oculta, y se asoma de vez en cuando** | Además, se asoma sola cada N minutos durante unos segundos. |
+| **Oculta, y aparece con cada salto** | Aparece 2 s antes de cada salto y se esconde al terminar. Solo con el avance por saltos; mejor con saltos de 10 min o más. |
 
 - **Altura** de 2 a 8 píxeles, adaptada a la escala de cada pantalla, y **marcas** por cada hora trabajada.
 - **Color en trabajo** y **en descanso**, cada uno con su estilo:
@@ -237,10 +243,10 @@ tocas; **Cancelar** lo deja todo como estaba.
 - **Paletas**: Océano, Atardecer, Aurora, Neón, Bosque, Fuego, Lavanda y
   Grafito.
 - **Colores de cada jornada**: los tuyos, **nuevos al azar** o al azar a partir
-  de **tus favoritos**. El dado 🎲 los cambia solo por hoy. *Guardar esta*
-  guarda el estilo, no los colores: cada vez sale un degradado distinto de la
+  de **tus favoritos**. El dado 🎲 los cambia solo por hoy. *Guardar en
+  favoritos* guarda el estilo, no los colores: cada vez sale un degradado distinto de la
   misma familia.
-- **Vista previa** animada.
+- **Vista previa** animada, encima de los botones.
 
 ### Monitores
 
@@ -248,14 +254,14 @@ tocas; **Cancelar** lo deja todo como estaba.
 |---|---|
 | **En un monitor fijo** | El que elijas. De serie, el principal. |
 | **Siguiendo al ratón** | Pasa al monitor del cursor cuando lleva en él un segundo. |
-| **En varios, en cadena** | La jornada se reparte a partes iguales entre los que marques, en el orden que digas. |
+| **En varios monitores, en cadena** | La jornada se reparte a partes iguales entre los que elijas en el mapa, en el orden en que los pulses. |
 
 Si desconectas un monitor elegido, la barra se queda en los demás o vuelve al
 principal, y regresa sola cuando lo conectes.
 
-### Avisos, Celebración y Apariencia
+### Avisos, Celebración, Apariencia y Mis gastos
 
-Las tres tienen su propia sección más abajo.
+Tienen su propia sección más abajo.
 
 ---
 
@@ -273,14 +279,14 @@ Una burbuja te avisa cuando llegas a un punto que tú eliges. De serie aparece
   También se puede fijar un tiempo.
 
 Si la prefieres sobre la punta de la barra, cámbialo en **Configurar →
-Avisos → Mostrar**. Debajo se elige su **color**: del tema, del modo actual o
+Avisos → Dónde salen**. Debajo se elige su **color**: del tema, del modo actual o
 personalizado.
 
-En la misma pestaña, cada hito tiene tipo, valor y mensaje:
+En la misma página, cada hito tiene tipo, valor y mensaje:
 
 | Tipo | Valor | Salta cuando… |
 |---|---|---|
-| **% jornada** | `25` | llevas el 25 % del trabajo efectivo |
+| **% de la jornada** | `25` | llevas el 25 % del trabajo efectivo |
 | **Trabajado** | `6:00` | llevas 6 horas trabajadas |
 | **Restante** | `0:30` | quedan 30 minutos |
 
@@ -304,9 +310,9 @@ El **brillo** es un destello tipo cometa en la punta de la barra:
 
 | Modo | Cuándo destella |
 |---|---|
-| **Continuo** | En cada píxel que avanza. |
-| **Cada X a Y píxeles** | Cada vez que la barra recorre esa distancia. |
-| **Cada N a M minutos** | Cada ese tiempo. De serie, cada 5 minutos. |
+| **En cada píxel** | En cada píxel que avanza. |
+| **Por píxeles** | Cada vez que la barra recorre esa distancia. |
+| **Por minutos** | Cada ese tiempo. De serie, cada 5 minutos. |
 
 Con dos valores distintos, cada destello elige uno al azar dentro del rango;
 con dos iguales, el intervalo es fijo.
@@ -334,16 +340,45 @@ avisos usan siempre el tiempo real.
   sigue a Windows en unos segundos.
 - **Crear mi tema**: desde un color, desde el color de acento de Windows o con
   **Sorpréndeme**. Los textos se ajustan solos para que se lean bien.
-- **Usar sus colores en la barra**: la barra hace juego con el tema.
-- **Tema de la barra**, por separado:
+- **Colores del tema en la barra**: la barra hace juego con el tema.
+- **Fondo de la barra**, por separado:
 
 | Opción | Qué hace |
 |---|---|
 | **Igual que la app** | Sigue al tema de arriba. |
-| **Sistema** | Sigue a la **barra de tareas** de Windows, que puede ir distinta de las aplicaciones. |
+| **Como la barra de tareas** | Sigue a la de Windows, que puede ir distinta de las aplicaciones. |
 | **Claro** | Fondo claro. |
 | **Oscuro** | Fondo oscuro y colores **atenuados** para que no deslumbren (0–40 %, regulable). |
-| **Sin tema** | Colores tal cual. |
+| **Sin tema, colores tal cual** | Ni fondo claro ni atenuación. |
+
+---
+
+## Mis gastos
+
+![La página Mis gastos, con datos inventados](docs/img/mis-gastos.png)
+
+Opcional. Escribe tu **sueldo** (neto al mes o por hora), tu **horario** y tus
+**gastos**, y cada hora con la barra encendida irá pagando uno:
+
+- Cada gasto se ve **en tiempo de trabajo**.
+- El orden se **sortea cada mes**.
+- Una burbuja avisa al empezar y al terminar de pagar cada uno, y el tooltip de la
+  barra dice cuál toca: *«Ahora pagando: Gimnasio (63 %)»*.
+- **Los días que no abras BarraJ** se completan con tu horario: cuentan como
+  ganados, pero no pagan. Si por unas vacaciones ya no da tiempo a pagarlo todo,
+  esas horas cubren lo que falte.
+
+**Metas**: compras que se pagan una vez.
+
+| | Qué hace |
+|---|---|
+| **Con fecha** | Aparta una cuota cada mes, que entra en el sorteo. |
+| **Sin fecha** | Se lleva una parte de lo que sobre (25 % de serie) y estima cuándo llegarás. |
+
+Un ⚠️ avisa si los gastos superan lo que ganas o si una meta no cabe. El mes puede
+empezar el día que quieras, por ejemplo, el que cobras.
+
+Son cuentas orientativas: BarraJ no se conecta a tu banco ni a internet.
 
 ---
 
@@ -354,10 +389,10 @@ Celebración**:
 
 | Estilo | Qué verás |
 |---|---|
-| **Emojis** | Una lluvia de emojis. |
-| **Emojis propios** | La misma lluvia, con los tuyos. |
-| **Imagen PNG** | Tu imagen cayendo en varios tamaños. |
-| **Texto** | Una tarjeta con tu frase y el resumen del día. |
+| **Lluvia de emojis** | Una lluvia de emojis. |
+| **Lluvia con tus emojis** | La misma lluvia, con los tuyos. |
+| **Lluvia con una imagen** | Tu imagen cayendo en varios tamaños. |
+| **Tarjeta con un texto** | Una tarjeta con tu frase y el resumen del día. |
 | **Minimalista** | Una burbuja discreta, donde salgan tus avisos. |
 | **Ninguna** | Nada. |
 
@@ -412,10 +447,15 @@ hayas activado **Empezar sola**.
 ## Si algo falla
 
 **Al hacer doble clic en `BarraJ.bat` no pasa nada.**
-Lo más habitual es que falten `pystray` o `pillow` (ver
+Lo más habitual es que falte alguna librería (ver
 [Requisitos](#requisitos)) o que Windows no encuentre Python. En el segundo
 caso, edita `BarraJ.bat` con el Bloc de notas y pon en la línea
 `set "PYTHONW=..."` la ruta completa a tu `pythonw.exe`.
+
+**No se abre la ventana de configuración.**
+Necesita **Microsoft Edge WebView2**. Viene con Windows 11; si lo has quitado,
+instálalo desde la web de Microsoft. Mientras tanto, la barra funciona con la
+última configuración recordada.
 
 **La barra se ha quedado colgada o no encuentras el icono.**
 Haz doble clic en **`BarraJ-cerrar.bat`**. Te pide confirmación, cierra el
@@ -436,6 +476,8 @@ Todo se queda en tu equipo, en `%APPDATA%\BarraJ\`:
 |---|---|---|
 | `preferencias.json` | Tu configuración recordada | Nunca, salvo que lo borres tú |
 | `estado.json` | El progreso de hoy | Con *Terminar*, o al cerrarse sola al final del día; al día siguiente ya no se usa |
+| `gastos.json` | Tu sueldo, horario, gastos y metas | Nunca, salvo que lo borres tú |
+| `gastos_estado.json` | Las horas del mes, el sorteo y lo ahorrado para las metas | Nunca, salvo que lo borres tú |
 
 Se escriben de forma segura: un apagado brusco no los deja a medias. Si editas
 `preferencias.json` a mano, los cambios se aplican al momento.
@@ -449,7 +491,8 @@ como respaldo. Puedes borrarla cuando quieras.
 
 | Versión | Fecha | Lo principal |
 |---------|-------|--------------|
-| **3.2.0** | 2026-12-07 | Monitor fijo, siguiendo al ratón o en cadena; las llamadas no son descanso · [notas](docs/notas-de-version/3.2.0.md) |
+| **4.0.0** | 2026-12-07 | Ventana de configuración nueva, Mis gastos y metas · [notas](docs/notas-de-version/4.0.0.md) |
+| 3.2.0 | 2026-12-07 | Monitor fijo, siguiendo al ratón o en cadena; las llamadas no son descanso · [notas](docs/notas-de-version/3.2.0.md) |
 | 3.1.0 | 2026-12-07 | Colores al azar, favoritos, degradados de 5 colores, 8 temas y generador · [notas](docs/notas-de-version/3.1.0.md) |
 | 3.0.0 | 2026-12-07 | `BarraJ.exe`, inicio con Windows, empezar sola, nombre único · [notas](docs/notas-de-version/3.0.0.md) |
 | 2.1.1 | 2026-12-04 | La sacudida cierra al instante con un zigzag corto · [notas](docs/notas-de-version/2.1.1.md) |
