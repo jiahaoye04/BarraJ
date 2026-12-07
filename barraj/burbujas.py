@@ -6,8 +6,10 @@ import time
 import tkinter as tk
 from typing import TYPE_CHECKING
 
+from PIL import Image, ImageTk
+
 from .animacion import duracion_aviso, escala_pop
-from .temas import TEMAS
+from .texto_color import pintar_texto, tiene_emojis
 from .ventanas import VentanaFlotante, medir_texto, puntos_redondeados
 from .winapi import area_monitor, dpi_ventana, forzar_topmost, pantalla_ocupada, posicion_cursor
 from .zigzag import ZIGZAG_MUESTREO_S, DetectorZigzag
@@ -71,7 +73,7 @@ class Burbuja(VentanaFlotante):
     """
 
     def __init__(
-        self, root: tk.Tk, texto: str, tema: str, modo: str,
+        self, root: tk.Tk, texto: str, t: dict, modo: str,
         objetivo, limites, segundos: float, al_cerrar, pop: bool = True,
     ) -> None:
         super().__init__(root)
@@ -87,9 +89,18 @@ class Burbuja(VentanaFlotante):
         self.zigzag: LectorZigzag | None = None
         self.punta_pantalla = (0, 0)
         self.geom: str | None = None
-        t = TEMAS[tema]
 
-        tw, th = medir_texto(self.lienzo, texto, ("Segoe UI", 10), BURBUJA_ANCHO_TEXTO)
+        # Con emojis, el texto es una imagen: Tk los pinta en blanco y negro.
+        self._imagen = None
+        if tiene_emojis(texto):
+            px = int(10 * root.winfo_fpixels("1i") / 72 + 0.5)
+            self._imagen = pintar_texto(
+                texto, BURBUJA_ANCHO_TEXTO, px, t["burbuja_texto"], t["burbuja_fondo"]
+            )
+        if self._imagen:
+            tw, th = self._imagen.size
+        else:
+            tw, th = medir_texto(self.lienzo, texto, ("Segoe UI", 10), BURBUJA_ANCHO_TEXTO)
         self.w = tw + 2 * BURBUJA_PADX
         self.h = th + 2 * BURBUJA_PADY
         self.W = self.w + 2 * BURBUJA_MARGEN_X
@@ -105,10 +116,13 @@ class Burbuja(VentanaFlotante):
             0, 0, 0, 0, 0, 0, fill=t["burbuja_fondo"], outline=t["burbuja_borde"]
         )
         self.item_tapa = self.lienzo.create_line(0, 0, 0, 0, fill=t["burbuja_fondo"], width=2)
-        self.item_texto = self.lienzo.create_text(
-            0, 0, text=texto, font=("Segoe UI", 10), width=BURBUJA_ANCHO_TEXTO,
-            fill=t["burbuja_texto"], anchor="center", justify="left",
-        )
+        if self._imagen:
+            self.item_texto = self.lienzo.create_image(0, 0, anchor="center")
+        else:
+            self.item_texto = self.lienzo.create_text(
+                0, 0, text=texto, font=("Segoe UI", 10), width=BURBUJA_ANCHO_TEXTO,
+                fill=t["burbuja_texto"], anchor="center", justify="left",
+            )
 
         self.t0 = time.monotonic()
         tx, ty = self.objetivo()
@@ -171,7 +185,12 @@ class Burbuja(VentanaFlotante):
         tam = max(6, int(round(10 * s)))
         if tam != self._tam_fuente:
             self._tam_fuente = tam
-            self.lienzo.itemconfigure(self.item_texto, font=("Segoe UI", tam))
+            if self._imagen:
+                medida = [max(1, int(v * tam / 10)) for v in self._imagen.size]
+                self._foto = ImageTk.PhotoImage(self._imagen.resize(medida, Image.Resampling.LANCZOS))
+                self.lienzo.itemconfigure(self.item_texto, image=self._foto)
+            else:
+                self.lienzo.itemconfigure(self.item_texto, font=("Segoe UI", tam))
         self.lienzo.coords(self.item_texto, bx, by)
 
         # Colita: la punta, en el objetivo real; la base, en el borde del cuerpo.
@@ -266,7 +285,7 @@ class GestorBurbujas:
             self.app.asomar(segundos + 1.0)
             objetivo, limites = self.app.punta_en_pantalla, self.app.limites_barra
         burbuja = Burbuja(
-            self.app.root, texto, self.app.tema_ui, modo, objetivo, limites,
+            self.app.root, texto, self.app.tokens_burbuja(), modo, objetivo, limites,
             segundos, self._al_cerrar,
         )
         self.app.root.after(150, lambda: self.app.diagnostico_burbuja(burbuja))

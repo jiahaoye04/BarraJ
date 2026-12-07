@@ -2,7 +2,7 @@
 
 # BarraJ
 
-![Versión](https://img.shields.io/badge/versi%C3%B3n-3.0.0-2f81f7)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-3.1.0-2f81f7)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows%2011-555555)
 ![Dependencias](https://img.shields.io/badge/dependencias-pystray%20%C2%B7%20pillow-2e8b57)
@@ -20,17 +20,14 @@ atraviesan.
   quedan 10 minutos.
 - Y al terminar, lo celebra.
 
-> ### 🆕 Novedades de la 3.0 · «Cimientos»
+> ### 🆕 Novedades de la 3.1 · «Color»
 >
-> **`BarraJ.exe`**: ya no hace falta instalar Python. BarraJ puede **iniciarse
-> con Windows** y **empezar sola** la jornada, también si suspendes el equipo
-> en vez de apagarlo. Y se llama igual en todas partes.
+> **Colores al azar** cada jornada, con dado 🎲 y favoritos. **Degradados de
+> hasta 5 colores**, **ocho temas** y un generador para crear el tuyo. Y las
+> burbujas, del color que quieras y con emojis a color.
 >
-> Si vienes de la 2.x, abre la 3.0 sin cerrar la anterior: conserva tu
-> configuración y el progreso del día.
->
-> [Leer las notas de la versión →](docs/notas-de-version/3.0.0.md) ·
-> [Novedades de la 2.1 →](docs/notas-de-version/2.1.0.md)
+> [Leer las notas de la versión →](docs/notas-de-version/3.1.0.md) ·
+> [Novedades de la 3.0 →](docs/notas-de-version/3.0.0.md)
 
 ---
 
@@ -45,7 +42,7 @@ atraviesan.
 - [Configuración](#configuración)
 - [Avisos de hito](#avisos-de-hito)
 - [Brillo y avance por saltos](#brillo-y-avance-por-saltos)
-- [Tema claro y oscuro](#tema-claro-y-oscuro)
+- [Temas](#temas)
 - [Al terminar la jornada](#al-terminar-la-jornada)
 - [Preguntas frecuentes](#preguntas-frecuentes)
 - [Si algo falla](#si-algo-falla)
@@ -138,6 +135,8 @@ distancia del programa.
 |---|---|
 | **Cambiar modo** | Lo mismo que el clic izquierdo. |
 | **Configurar** | Abre la ventana de configuración. |
+| **🎲 Otros colores para hoy** | Cambia los colores de la barra por otros al azar. |
+| **Guardar estos colores en favoritos** | Guarda el estilo de los colores al azar de hoy. |
 | **Probar celebración** | Lanza la celebración elegida, para verla sin esperar. |
 | **Silenciar avisos hoy** | Calla las burbujas hasta mañana. |
 | **Deshacer descanso automático** | Devuelve a trabajo el último descanso marcado por inactividad. |
@@ -229,12 +228,16 @@ tocas; **Cancelar** lo deja todo como estaba.
 | Estilo | Qué hace |
 |---|---|
 | **Plano** | Un solo color. |
-| **Degradado** | Del color 1 al 2 a lo largo de toda la barra. |
-| **Cambiante** | Un color que pasa del 1 al 2 según avanza la jornada. |
+| **Degradado** | De 2 a 5 colores a lo largo de toda la barra. |
+| **Cambiante** | Un color que recorre los tuyos según avanza la jornada. |
 | **En movimiento** | Un degradado que se desplaza suavemente. |
 
 - **Paletas**: Océano, Atardecer, Aurora, Neón, Bosque, Fuego, Lavanda y
   Grafito.
+- **Colores de cada jornada**: los tuyos, **nuevos al azar** o al azar a partir
+  de **tus favoritos**. El dado 🎲 los cambia solo por hoy. *Guardar esta*
+  guarda el estilo, no los colores: cada vez sale un degradado distinto de la
+  misma familia.
 - **Vista previa** animada.
 
 ### Avisos, Celebración y Apariencia
@@ -257,7 +260,8 @@ Una burbuja te avisa cuando llegas a un punto que tú eliges. De serie aparece
   También se puede fijar un tiempo.
 
 Si la prefieres sobre la punta de la barra, cámbialo en **Configurar →
-Avisos → Mostrar**.
+Avisos → Mostrar**. Debajo se elige su **color**: del tema, del modo actual o
+personalizado.
 
 En la misma pestaña, cada hito tiene tipo, valor y mensaje:
 
@@ -309,11 +313,15 @@ avisos usan siempre el tiempo real.
 
 ---
 
-## Tema claro y oscuro
+## Temas
 
-- **Tema de la aplicación**: Sistema, Claro u Oscuro. Afecta a la ventana de
-  configuración (barra de título incluida), al tooltip y a los avisos. Cambia
-  al momento y, en *Sistema*, sigue a Windows en unos segundos.
+- **Tema de la aplicación**: Sistema, Claro, Oscuro, Medianoche, Sakura,
+  Bosque, Terminal, Café o Alto contraste. Afecta a la ventana de
+  configuración, al tooltip y a los avisos. Cambia al momento y, en *Sistema*,
+  sigue a Windows en unos segundos.
+- **Crear mi tema**: desde un color, desde el color de acento de Windows o con
+  **Sorpréndeme**. Los textos se ajustan solos para que se lean bien.
+- **Usar sus colores en la barra**: la barra hace juego con el tema.
 - **Tema de la barra**, por separado:
 
 | Opción | Qué hace |
@@ -429,7 +437,8 @@ como respaldo. Puedes borrarla cuando quieras.
 
 | Versión | Fecha | Lo principal |
 |---------|-------|--------------|
-| **3.0.0** | 2026-12-07 | `BarraJ.exe`, inicio con Windows, empezar sola, nombre único · [notas](docs/notas-de-version/3.0.0.md) |
+| **3.1.0** | 2026-12-07 | Colores al azar, favoritos, degradados de 5 colores, 8 temas y generador · [notas](docs/notas-de-version/3.1.0.md) |
+| 3.0.0 | 2026-12-07 | `BarraJ.exe`, inicio con Windows, empezar sola, nombre único · [notas](docs/notas-de-version/3.0.0.md) |
 | 2.1.1 | 2026-12-04 | La sacudida cierra al instante con un zigzag corto · [notas](docs/notas-de-version/2.1.1.md) |
 | 2.1.0 | 2026-11-19 | Avisos junto al cursor, cierre con sacudida, saltos con preaviso, recta final · [notas](docs/notas-de-version/2.1.0.md) |
 | 2.0.0 | 2026-11-18 | Avisos de hito, avance por saltos, estilos de color, temas, celebraciones · [notas](docs/notas-de-version/2.0.0.md) |

@@ -24,7 +24,7 @@ def _jornada(inicio, tramos, cfg, momento, hitos) -> dict:
         "restante": objetivo - trabajado,
         "progreso": max(0.0, min(1.0, trabajado / objetivo)),
         "segmentos": [
-            (a, b, color.estilo_para_tema(cfg[f"estilo_{m}"], "oscuro", cfg["atenuacion"]))
+            (a, b, _a_2x(color.estilo_para_tema(_desde_2x(cfg[f"estilo_{m}"]), "oscuro", cfg["atenuacion"])))
             for a, b, m in segmentos
         ],
         "px": px,
@@ -37,6 +37,20 @@ def _jornada(inicio, tramos, cfg, momento, hitos) -> dict:
     }
 
 
+NUEVAS = (
+    "empezar_sola",                                                             # 3.0
+    "origen_color", "favoritos", "tema_propio", "burbuja_color", "burbuja_fondo",     # 3.1
+)
+
+
+def _a_2x(estilo: dict) -> dict:
+    return {"tipo": estilo["tipo"], "c1": estilo["colores"][0], "c2": estilo["colores"][1]}
+
+
+def _desde_2x(estilo: dict) -> dict:
+    return {"tipo": estilo["tipo"], "colores": [estilo["c1"], estilo["c2"]]}
+
+
 def api_actual() -> SimpleNamespace:
     api = SimpleNamespace()
     for modulo in (animacion, color, config, emojis, pintor, tiempo, zigzag):
@@ -45,14 +59,26 @@ def api_actual() -> SimpleNamespace:
                 setattr(api, nombre, getattr(modulo, nombre))
     api.jornada = _jornada
 
+    # La referencia usa el formato de la 2.x: dos colores (c1 y c2) por estilo.
     def normalizar_config(datos, base=None):
-        if base is not None:
-            base = {"empezar_sola": False, **base}
-        c = config.normalizar_config(datos, base)
-        c.pop("empezar_sola")               # nueva en la 3.0
+        c = config.normalizar_config(datos, config.normalizar_config(base) if base else None)
+        for clave in NUEVAS:
+            c.pop(clave)
+        for clave in ("estilo_trabajo", "estilo_descanso"):
+            c[clave] = _a_2x(c[clave])
         return c
 
+    def estilo_para_tema(estilo, tema, atenuacion):
+        return _a_2x(color.estilo_para_tema(_desde_2x(estilo), tema, atenuacion))
+
+    class PintorBarra(pintor.PintorBarra):
+        def pintar(self, ancho, alto, fondo, segmentos, *resto):
+            segmentos = [(a, b, _desde_2x(e)) for a, b, e in segmentos]
+            return super().pintar(ancho, alto, fondo, segmentos, *resto)
+
     api.normalizar_config = normalizar_config
+    api.estilo_para_tema = estilo_para_tema
+    api.PintorBarra = PintorBarra
     api.temas = lambda: None            # tienen su propia prueba
     api.paletas = lambda: None
     return api
@@ -71,7 +97,10 @@ class Referencia(unittest.TestCase):
         self.assertEqual(set(self.esperado), set(self.actual))
         for clave in sorted(set(self.esperado) - {"temas", "paletas"}):
             with self.subTest(clave):
-                self.assertEqual(self.esperado[clave], self.actual[clave])
+                antes, ahora = self.esperado[clave], self.actual[clave]
+                if clave == "pintor":       # desde la 3.1 los degradados van en OKLCH
+                    antes, ahora = ([h for i, h in enumerate(x) if i % 12 < 3] for x in (antes, ahora))
+                self.assertEqual(antes, ahora)
 
 
 if __name__ == "__main__":

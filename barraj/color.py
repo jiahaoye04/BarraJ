@@ -1,5 +1,7 @@
 """Colores: validación, mezclas, atenuación y contraste. Sin Tk ni Windows."""
 
+import math
+
 
 def color_valido(valor, por_defecto: str) -> str:
     if isinstance(valor, str) and len(valor) == 7 and valor.startswith("#"):
@@ -61,9 +63,147 @@ def color_contraste(color: str) -> str:
     return "#000000" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "#ffffff"
 
 
-def estilo_para_tema(estilo: dict, tema_barra: str, atenuacion: int) -> dict:
-    """En tema oscuro, los colores de la barra se atenúan un poco."""
-    if tema_barra != "oscuro" or atenuacion <= 0:
+def estilo_para_tema(estilo: dict, base: str, atenuacion: int) -> dict:
+    """Sobre una barra oscura, los colores se atenúan un poco."""
+    if base != "oscuro" or atenuacion <= 0:
         return estilo
     f = atenuacion / 100.0
-    return {"tipo": estilo["tipo"], "c1": atenuar(estilo["c1"], f), "c2": atenuar(estilo["c2"], f)}
+    return {"tipo": estilo["tipo"], "colores": [atenuar(c, f) for c in estilo["colores"]]}
+
+
+# --------------------------------------------------------------------------
+# OKLab y OKLCH (https://bottosson.github.io/posts/oklab/): en este espacio, la
+# misma distancia se ve como la misma diferencia, y girar el tono no cambia la
+# luminosidad. L va de 0 a 1; C, de 0 a ~0,32; H, en grados.
+# --------------------------------------------------------------------------
+def _lineal(v: float) -> float:
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def _gamma(v: float) -> float:
+    return 12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+
+
+def hex_a_oklab(c: str) -> tuple[float, float, float]:
+    r, g, b = (_lineal(v / 255) for v in hex_a_rgb(c))
+    lms = (
+        0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+        0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+        0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b,
+    )
+    l, m, s = (v ** (1 / 3) for v in lms)
+    return (
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+    )
+
+
+def hex_a_oklch(c: str) -> tuple[float, float, float]:
+    l, a, b = hex_a_oklab(c)
+    return l, math.hypot(a, b), math.degrees(math.atan2(b, a)) % 360
+
+
+def _oklch_a_lineal(l: float, c: float, h: float) -> tuple[float, float, float]:
+    a, b = c * math.cos(math.radians(h)), c * math.sin(math.radians(h))
+    l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s_ = (l - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    return (
+        4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+        -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+        -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_,
+    )
+
+
+def oklch_a_rgb(l: float, c: float, h: float) -> tuple[int, int, int]:
+    """Si el color no existe en sRGB, baja el croma: conserva tono y luminosidad."""
+    l = max(0.0, min(1.0, l))
+
+    def cabe(rgb) -> bool:
+        return all(-0.0005 <= v <= 1.0005 for v in rgb)
+
+    rgb = _oklch_a_lineal(l, c, h)
+    if not cabe(rgb):
+        bajo, alto = 0.0, c
+        for _ in range(12):
+            medio = (bajo + alto) / 2
+            if cabe(_oklch_a_lineal(l, medio, h)):
+                bajo = medio
+            else:
+                alto = medio
+        rgb = _oklch_a_lineal(l, bajo, h)
+    return tuple(math.floor(255 * _gamma(max(0.0, min(1.0, v))) + 0.5) for v in rgb)
+
+
+def oklch_a_hex(l: float, c: float, h: float) -> str:
+    return rgb_a_hex(oklch_a_rgb(l, c, h))
+
+
+def distancia(a: str, b: str) -> float:
+    """Diferencia percibida (ΔE en OKLab). Por debajo de ~0,02 parecen iguales."""
+    return math.dist(hex_a_oklab(a), hex_a_oklab(b))
+
+
+def luminancia(c: str) -> float:
+    r, g, b = (_lineal(v / 255) for v in hex_a_rgb(c))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contraste(a: str, b: str) -> float:
+    """Relación de contraste WCAG, de 1 a 21."""
+    x, y = sorted((luminancia(a), luminancia(b)))
+    return (y + 0.05) / (x + 0.05)
+
+
+# --------------------------------------------------------------------------
+# Degradados de varios colores
+# --------------------------------------------------------------------------
+CROMA_GRIS = 0.02                   # por debajo, el tono no significa nada
+
+
+class Degradado:
+    """
+    Recorre una lista de colores en OKLCH, por el camino de tono más corto.
+
+    Entre paradas usa una curva cúbica monótona (Fritsch-Carlson): no hace
+    esquinas en cada color ni se pasa de largo. `ciclico` vuelve al primero.
+    """
+
+    def __init__(self, colores, ciclico: bool = False) -> None:
+        puntos = [list(hex_a_oklch(c)) for c in colores]
+        tonos = [p[2] for p in puntos if p[1] >= CROMA_GRIS]
+        for i, p in enumerate(puntos):      # un gris toma el tono de un vecino
+            if p[1] < CROMA_GRIS and tonos:
+                vecinos = sorted(range(len(puntos)), key=lambda j: abs(j - i))
+                p[2] = next(puntos[j][2] for j in vecinos if puntos[j][1] >= CROMA_GRIS)
+        if ciclico:
+            puntos.append(list(puntos[0]))
+        for antes, p in zip(puntos, puntos[1:]):
+            p[2] = antes[2] + (p[2] - antes[2] + 180) % 360 - 180
+        self._puntos = puntos
+        self._pendientes = self._calcular_pendientes(ciclico)
+
+    def _calcular_pendientes(self, ciclico: bool) -> list[list[float]]:
+        p = self._puntos
+        tramos = [[b[k] - a[k] for k in range(3)] for a, b in zip(p, p[1:])]
+
+        def media(x: float, y: float) -> float:
+            return 2 * x * y / (x + y) if x * y > 0 else 0.0
+
+        borde = [media(tramos[-1][k], tramos[0][k]) for k in range(3)] if ciclico else None
+        medio = [[media(a[k], b[k]) for k in range(3)] for a, b in zip(tramos, tramos[1:])]
+        return [borde or tramos[0], *medio, borde or tramos[-1]]
+
+    def en(self, t: float) -> tuple[int, int, int]:
+        n = len(self._puntos) - 1
+        x = max(0.0, min(1.0, t)) * n
+        i = min(int(x), n - 1)
+        u = x - i
+        a, b = self._puntos[i], self._puntos[i + 1]
+        da, db = self._pendientes[i], self._pendientes[i + 1]
+        h00, h10 = (1 + 2 * u) * (1 - u) ** 2, u * (1 - u) ** 2
+        h01, h11 = u * u * (3 - 2 * u), u * u * (u - 1)
+        return oklch_a_rgb(*(
+            h00 * a[k] + h10 * da[k] + h01 * b[k] + h11 * db[k] for k in range(3)
+        ))

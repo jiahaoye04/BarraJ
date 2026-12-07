@@ -1,0 +1,24 @@
+{
+  "nombre": "Terminal",
+  "base": "oscuro",
+  "semillas": {
+    "acento": "#33ff66",
+    "tinte": "#33ff66"
+  },
+  "tokens": {
+    "fondo": "#050805",
+    "superficie": "#0c140e",
+    "tarjeta": "#080d09",
+    "boton": "#0f1c12",
+    "boton_activo": "#16301c",
+    "borde": "#1f5a30",
+    "texto": "#4dff7c",
+    "texto_tenue": "#2fb559",
+    "tooltip_fondo": "#050805",
+    "tooltip_texto": "#4dff7c",
+    "burbuja_fondo": "#06140a",
+    "burbuja_texto": "#4dff7c",
+    "burbuja_borde": "#33ff66",
+    "barra_fondo": "#0a100b"
+  }
+}

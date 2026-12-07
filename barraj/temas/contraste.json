@@ -1,0 +1,36 @@
+{
+  "nombre": "Alto contraste",
+  "base": "oscuro",
+  "semillas": {
+    "acento": "#ffd600",
+    "tinte": "#808080"
+  },
+  "tokens": {
+    "fondo": "#000000",
+    "superficie": "#000000",
+    "tarjeta": "#000000",
+    "boton": "#1a1a1a",
+    "boton_activo": "#333333",
+    "borde": "#ffffff",
+    "texto": "#ffffff",
+    "texto_tenue": "#d9d9d9",
+    "acento_texto": "#000000",
+    "error": "#ff9c94",
+    "tooltip_fondo": "#000000",
+    "tooltip_texto": "#ffffff",
+    "burbuja_fondo": "#000000",
+    "burbuja_texto": "#ffffff",
+    "burbuja_borde": "#ffd600",
+    "barra_fondo": "#000000"
+  },
+  "paleta": {
+    "trabajo": [
+      "#ffd600",
+      "#ffffff"
+    ],
+    "descanso": [
+      "#00e5ff",
+      "#4dffb8"
+    ]
+  }
+}

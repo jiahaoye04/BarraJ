@@ -1,12 +1,13 @@
 {
   "nombre": "Claro",
   "base": "claro",
+  "paleta": {"trabajo": ["#2f81f7", "#a371f7"], "descanso": ["#2ea043", "#56d4dd"]},
   "tokens": {
     "fondo": "#f3f3f3",
     "superficie": "#ffffff",
     "tarjeta": "#ffffff",
     "texto": "#1b1b1b",
-    "texto_tenue": "#8a8a8a",
+    "texto_tenue": "#626262",
     "borde": "#c9c9c9",
     "boton": "#e4e4e4",
     "boton_activo": "#d4d4d4",

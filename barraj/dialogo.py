@@ -11,26 +11,32 @@ from PIL import ImageTk
 from .animacion import (
     BRILLO_ATAQUE, BRILLO_CAIDA, SALTO_BASE_S, envolvente_brillo, respiracion, suavizar_salida,
 )
-from .color import color_contraste, estilo_para_tema
+from .azar import estilo_del_dia
+from .color import color_contraste
 from .config import (
-    ALTURA_MAX, ALTURA_MIN, ESTILOS_COLOR, HITOS_DEF, TEMAS_APP, TEMAS_BARRA, TIPOS_HITO,
+    ALTURA_MAX, ALTURA_MIN, COLORES_BURBUJA, COLORES_MAX, COLORES_MIN, ESTILOS_COLOR, FAVORITOS_MAX,
+    HITOS_DEF, ORIGENES_COLOR, TEMAS_APP, TEMAS_BARRA, TIPOS_HITO,
     config_por_defecto, entero, normalizar_config,
 )
 from .emojis import separar_emojis
+from .generador import semillas_al_azar, semillas_de
 from .pintor import BRILLO_ANCHO, ESTELA_SALTO, PintorBarra, recortar_segmentos
-from .temas import INTERVALO_TEMA_S, PALETAS, TEMAS, fondo_barra, tema_efectivo_app, tema_efectivo_barra
+from .temas import (
+    INTERVALO_TEMA_S, PALETAS, TEMAS, base_tema, estilo_en_tema, fondo_barra, paleta_tema,
+    tema_efectivo_app, tema_efectivo_barra, usar_tema_propio,
+)
 from .textos import tx
 from .tiempo import (
     ORDEN_CURVAS, curva_recomendada, formatear_hhmm, minutos_hhmm, parsear_hhmm, valor_hito_valido,
 )
 from .ventanas import FUENTE, FUENTE_NEGRITA
 from .version import NOMBRE_APP, VERSION
-from .winapi import barra_titulo_oscura, hwnd_de, tema_sistema_apps
+from .winapi import barra_titulo_oscura, color_acento, hwnd_de, tema_sistema_apps
 
 CLAVES_VISUALES = (
     "estilo_trabajo", "estilo_descanso", "color_extra", "altura", "marcas_hora",
     "tema_barra", "tema_app", "atenuacion", "brillo", "brillo_modo", "saltos",
-    "preaviso_s",
+    "preaviso_s", "tema_propio", "burbuja_color", "burbuja_fondo",
 )
 
 
@@ -46,11 +52,15 @@ class DialogoConfiguracion(tk.Toplevel):
         al_probar_celebracion=None,
         al_probar_aviso=None,
         con_windows: bool = False,
+        azar: dict | None = None,
+        al_tirar_dado=None,
     ):
         super().__init__(padre)
         self.withdraw()
         self.resultado = None
         self.con_windows = con_windows
+        self.azar = azar                    # colores al azar de hoy, o None
+        self.al_tirar_dado = al_tirar_dado
         self.cfg = copy.deepcopy(cfg)
         self.al_previsualizar = al_previsualizar
         self.al_probar_celebracion = al_probar_celebracion
@@ -58,9 +68,12 @@ class DialogoConfiguracion(tk.Toplevel):
         self.nombre_tema = tema_efectivo_app(cfg)
         self.t = TEMAS[self.nombre_tema]
         self.estilos = {
-            "trabajo": dict(cfg["estilo_trabajo"]),
-            "descanso": dict(cfg["estilo_descanso"]),
+            "trabajo": copy.deepcopy(cfg["estilo_trabajo"]),
+            "descanso": copy.deepcopy(cfg["estilo_descanso"]),
         }
+        self.favoritos = copy.deepcopy(cfg["favoritos"])
+        self.tema_propio = dict(cfg["tema_propio"])
+        self.burbuja_fondo = cfg["burbuja_fondo"]
         self.color_extra = cfg["color_extra"]
         self.pintor = PintorBarra()
         self._ultima_visual = None
@@ -95,7 +108,7 @@ class DialogoConfiguracion(tk.Toplevel):
         self.bind_all("<MouseWheel>", self._rueda)
 
         self.update_idletasks()
-        barra_titulo_oscura(hwnd_de(self), self.nombre_tema == "oscuro")
+        barra_titulo_oscura(hwnd_de(self), base_tema(self.nombre_tema) == "oscuro")
         x = (self.winfo_screenwidth() - self.winfo_reqwidth()) // 2
         y = (self.winfo_screenheight() - self.winfo_reqheight()) // 5
         self.geometry(f"+{x}+{max(0, y)}")
@@ -190,10 +203,12 @@ class DialogoConfiguracion(tk.Toplevel):
         self._mostrar_pestana(self.pestana_actual)
         self._pintar_colores()
         self._refrescar_estados()
-        barra_titulo_oscura(hwnd_de(self), nombre == "oscuro")
+        barra_titulo_oscura(hwnd_de(self), base_tema(nombre) == "oscuro")
 
     def _tema_deseado(self, preferido: str) -> str:
         """Resuelve 'sistema' consultando Windows cada pocos segundos."""
+        if preferido == "propio":
+            usar_tema_propio(self.tema_propio)
         if preferido != "sistema":
             self._tema_sistema = None
             return preferido
@@ -471,7 +486,8 @@ class DialogoConfiguracion(tk.Toplevel):
 
         self.v_estilo: dict[str, tk.StringVar] = {}
         self.v_paleta: dict[str, tk.StringVar] = {}
-        self.botones_color: dict[tuple[str, str], tk.Button] = {}
+        self.botones_color: dict[tuple[str, int], tk.Button] = {}
+        self.botones_mas: dict[str, tuple] = {}
         etiquetas_estilo = [tx(f"estilo.{e}") for e in ESTILOS_COLOR]
         for modo in ("trabajo", "descanso"):
             fila = self._titulo(p, tx(f"barra.color_{modo}"), fila)
@@ -492,21 +508,44 @@ class DialogoConfiguracion(tk.Toplevel):
             fila += 1
             marco = self._marco(p)
             marco.grid(row=fila, column=0, columnspan=4, sticky="w", pady=(4, 0))
-            for n in ("c1", "c2"):
-                self._lbl(marco, tx("barra.color_1") if n == "c1" else tx("barra.color_2")).pack(side="left")
+            for n in range(COLORES_MAX):
                 boton = self._boton_color(
                     marco,
-                    lambda m=modo, n=n: self.estilos[m][n],
-                    lambda v, m=modo, n=n: self.estilos[m].__setitem__(n, v),
+                    lambda m=modo, n=n: self._colores(m)[n],
+                    lambda v, m=modo, n=n: self._fijar_color(m, n, v),
                 )
-                boton.pack(side="left", padx=(4, 14))
+                boton.grid(row=0, column=n, padx=(0, 6))
                 self.botones_color[(modo, n)] = boton
+            menos = self._boton(marco, tx("barra.quitar_color"), lambda m=modo: self._cambiar_numero(m, -1))
+            menos.grid(row=0, column=COLORES_MAX, padx=(4, 4))
+            mas = self._boton(marco, tx("barra.anadir_color"), lambda m=modo: self._cambiar_numero(m, 1))
+            mas.grid(row=0, column=COLORES_MAX + 1)
+            self.botones_mas[modo] = (menos, mas)
             fila += 1
 
-        self._boton(p, tx("barra.restaurar"), self._restaurar_colores).grid(
-            row=fila, column=0, sticky="w", pady=(10, 0)
-        )
+        fila = self._titulo(p, tx("barra.origen"), fila)
+        marco = self._marco(p)
+        marco.grid(row=fila, column=0, columnspan=4, sticky="w")
+        self.v_origen = tk.StringVar(value=c["origen_color"])
+        self.radios_origen = {}
+        for valor in ORIGENES_COLOR:
+            r = self._radio(marco, tx(f"origen.{valor}"), self.v_origen, valor, self._cambiar_origen)
+            r.pack(side="left", padx=(0, 12))
+            self.radios_origen[valor] = r
         fila += 1
+        marco = self._marco(p)
+        marco.grid(row=fila, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        self._boton(marco, tx("barra.dado"), self._tirar_dado).pack(side="left")
+        self.boton_guardar = self._boton(marco, tx("barra.guardar_favorito"), self._guardar_favorito)
+        self.boton_guardar.pack(side="left", padx=6)
+        self.boton_quitar = self._boton(marco, tx("barra.quitar_favorito"), self._quitar_favorito)
+        self.boton_quitar.pack(side="left", padx=(0, 6))
+        self._boton(marco, tx("barra.restaurar"), self._restaurar_colores).pack(side="left", padx=(0, 10))
+        self.label_favoritos = self._lbl(marco, "", tenue=True)
+        self.label_favoritos.pack(side="left")
+        fila += 1
+        fila = self._pista(p, tx("barra.origen_pista"), fila)
+
         fila = self._titulo(p, tx("barra.vista_previa"), fila)
         borde = self._linea(p)
         borde.grid(row=fila, column=0, columnspan=4, sticky="w")
@@ -525,32 +564,104 @@ class DialogoConfiguracion(tk.Toplevel):
         ids = {tx(f"paleta.{p}"): p for p in PALETAS}
         elegida = ids.get(self.v_paleta[modo].get())
         if elegida:
-            c1, c2 = PALETAS[elegida]
-            self.estilos[modo]["c1"], self.estilos[modo]["c2"] = c1, c2
+            self._poner_colores({modo: PALETAS[elegida]})
+        self.v_paleta[modo].set(tx("barra.elegir_paleta"))
+        self._pintar_colores()
+
+    # Los colores que se ven: los de hoy al azar, o los configurados
+    def _colores(self, modo: str) -> list[str]:
+        return (self.azar or {}).get(modo) or self.estilos[modo]["colores"]
+
+    def _pasar_a_fijo(self) -> None:
+        """Tocar un color a mano convierte los del azar en los configurados."""
+        for modo in ("trabajo", "descanso"):
+            estilo = estilo_del_dia(self.estilos[modo], self.azar, modo)
+            self.estilos[modo] = copy.deepcopy(estilo)
+            self.v_estilo[modo].set(tx(f"estilo.{estilo['tipo']}"))
+        self.azar = None
+        self.v_origen.set("fijo")
+
+    def _fijar_color(self, modo: str, n: int, color: str) -> None:
+        self._pasar_a_fijo()
+        self.estilos[modo]["colores"][n] = color
+
+    def _cambiar_numero(self, modo: str, cuanto: int) -> None:
+        self._pasar_a_fijo()
+        colores = self.estilos[modo]["colores"]
+        if cuanto > 0 and len(colores) < COLORES_MAX:
+            colores.append(colores[0])
+        elif cuanto < 0 and len(colores) > COLORES_MIN:
+            colores.pop()
+        self._pintar_colores()
+
+    def _poner_colores(self, nuevos: dict) -> None:
+        self._pasar_a_fijo()
+        for modo, colores in nuevos.items():
+            self.estilos[modo]["colores"] = list(colores)
             if self.estilos[modo]["tipo"] == "plano":
                 self.estilos[modo]["tipo"] = "degradado"
                 self.v_estilo[modo].set(tx("estilo.degradado"))
-        self.v_paleta[modo].set(tx("barra.elegir_paleta"))
+        self._pintar_colores()
+
+    def _cambiar_origen(self) -> None:
+        self.azar = None
+        if self.v_origen.get() != "fijo":
+            self._tirar_dado()
+        self._pintar_colores()
+
+    def _tirar_dado(self) -> None:
+        if self.al_tirar_dado:
+            self.azar = self.al_tirar_dado(self._recoger(estricto=False)[1])
+        self._pintar_colores()
+
+    def _guardar_favorito(self) -> None:
+        if self.azar and self.azar["receta"] not in self.favoritos:
+            self.favoritos = [*self.favoritos, dict(self.azar["receta"])][-FAVORITOS_MAX:]
+        self._pintar_colores()
+
+    def _quitar_favorito(self) -> None:
+        self.favoritos = self.favoritos[:-1]
+        if not self.favoritos and self.v_origen.get() == "favoritos":
+            self.v_origen.set("aleatorio")
         self._pintar_colores()
 
     def _restaurar_colores(self) -> None:
         base = config_por_defecto()
+        self.azar = None
+        self.v_origen.set("fijo")
         for modo in ("trabajo", "descanso"):
-            self.estilos[modo] = dict(base[f"estilo_{modo}"])
+            self.estilos[modo] = base[f"estilo_{modo}"]
             self.v_estilo[modo].set(tx(f"estilo.{self.estilos[modo]['tipo']}"))
         self.color_extra = base["color_extra"]
         self._pintar_colores()
 
     def _pintar_colores(self) -> None:
-        t = self.t
+        for modo, var in self.v_estilo.items():
+            tipo = estilo_del_dia(self.estilos[modo], self.azar, modo)["tipo"]
+            var.set(tx(f"estilo.{tipo}"))
         for (modo, n), boton in self.botones_color.items():
-            color = self.estilos[modo][n]
-            if n == "c2" and self.estilos[modo]["tipo"] == "plano":
-                boton.configure(state="disabled", bg=t["boton"], text="—",
-                                disabledforeground=t["texto_tenue"])
-            else:
-                boton.configure(state="normal", bg=color, activebackground=color,
-                                fg=color_contraste(color), text=color)
+            colores = self._colores(modo)
+            plano = self.estilos[modo]["tipo"] == "plano" and not self.azar
+            if n >= (1 if plano else len(colores)):
+                boton.grid_remove()
+                continue
+            boton.grid()
+            boton.configure(bg=colores[n], activebackground=colores[n],
+                            fg=color_contraste(colores[n]), text=colores[n])
+        for modo, (menos, mas) in self.botones_mas.items():
+            n = len(self._colores(modo))
+            plano = self.estilos[modo]["tipo"] == "plano" and not self.azar
+            menos.configure(state="normal" if not plano and n > COLORES_MIN else "disabled")
+            mas.configure(state="normal" if not plano and n < COLORES_MAX else "disabled")
+        guardado = bool(self.azar) and self.azar["receta"] in self.favoritos
+        self.boton_guardar.configure(state="normal" if self.azar and not guardado else "disabled")
+        self.boton_quitar.configure(state="normal" if self.favoritos else "disabled")
+        self.radios_origen["favoritos"].configure(state="normal" if self.favoritos else "disabled")
+        self.label_favoritos.configure(text=tx("barra.favoritos", n=len(self.favoritos)))
+        self.boton_burbuja.configure(
+            bg=self.burbuja_fondo, activebackground=self.burbuja_fondo,
+            fg=color_contraste(self.burbuja_fondo), text=self.burbuja_fondo,
+        )
         self.boton_extra.configure(
             bg=self.color_extra, activebackground=self.color_extra,
             fg=color_contraste(self.color_extra), text=self.color_extra,
@@ -622,6 +733,16 @@ class DialogoConfiguracion(tk.Toplevel):
             p, tx("avisos.cerrar_pista"),
             fila,
         )
+
+        marco = self._marco(p)
+        marco.grid(row=fila, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        self._lbl(marco, tx("avisos.color")).pack(side="left", padx=(0, 8))
+        self.v_burbuja = tk.StringVar(value=c["burbuja_color"])
+        for valor in COLORES_BURBUJA:
+            self._radio(marco, tx(f"burbuja.{valor}"), self.v_burbuja, valor).pack(side="left", padx=(0, 8))
+        self.boton_burbuja = self._boton_color(marco, lambda: self.burbuja_fondo, self._fijar_burbuja)
+        self.boton_burbuja.pack(side="left")
+        fila += 1
 
         fila = self._titulo(p, tx("avisos.comportamiento"), fila)
         self.v_no_molestar = tk.BooleanVar(value=c["no_molestar"])
@@ -766,8 +887,21 @@ class DialogoConfiguracion(tk.Toplevel):
         marco = self._marco(p)
         marco.grid(row=fila, column=0, columnspan=4, sticky="w")
         self.v_tema_app = tk.StringVar(value=c["tema_app"])
-        for valor in TEMAS_APP:
-            self._radio(marco, tx(f"tema_app.{valor}"), self.v_tema_app, valor).pack(side="left", padx=(0, 12))
+        self.v_tema_nombre = tk.StringVar(value=tx(f"tema_app.{c['tema_app']}"))
+        self._desplegable(
+            marco, self.v_tema_nombre, [tx(f"tema_app.{v}") for v in TEMAS_APP], self._elegir_tema, 16
+        ).pack(side="left", padx=(0, 10))
+        self._boton(marco, tx("apariencia.usar_paleta"), self._usar_paleta_tema).pack(side="left")
+        fila += 1
+        marco = self._marco(p)
+        marco.grid(row=fila, column=0, columnspan=4, sticky="w", pady=(6, 2))
+        self._lbl(marco, tx("apariencia.crear_tema")).pack(side="left", padx=(0, 8))
+        for texto, accion in (
+            (tx("apariencia.desde_color"), self._tema_desde_color),
+            (tx("apariencia.desde_windows"), self._tema_desde_windows),
+            (tx("apariencia.sorprendeme"), lambda: self._crear_tema(semillas_al_azar())),
+        ):
+            self._boton(marco, texto, accion).pack(side="left", padx=(0, 6))
         fila += 1
         fila = self._pista(p, tx("apariencia.tema_app_pista"), fila)
 
@@ -844,6 +978,36 @@ class DialogoConfiguracion(tk.Toplevel):
         self.label_recta2.pack(side="left")
         fila += 1
         self._pista(p, tx("apariencia.brillo_pista"), fila)
+
+    def _fijar_burbuja(self, color: str) -> None:
+        self.burbuja_fondo = color
+        self.v_burbuja.set("propio")
+
+    def _elegir_tema(self) -> None:
+        ids = {tx(f"tema_app.{v}"): v for v in TEMAS_APP}
+        self.v_tema_app.set(ids[self.v_tema_nombre.get()])
+
+    def _crear_tema(self, semillas: dict) -> None:
+        self.tema_propio = {"tinte": semillas["acento"], **semillas}
+        usar_tema_propio(self.tema_propio)
+        self.v_tema_app.set("propio")
+        self.v_tema_nombre.set(tx("tema_app.propio"))
+        self._aplicar_tema("propio")
+
+    def _tema_desde_color(self) -> None:
+        _, codigo = colorchooser.askcolor(
+            color=self.tema_propio["acento"], parent=self, title=tx("comun.color")
+        )
+        if codigo:
+            self._crear_tema(semillas_de(codigo.lower(), base_tema(self.nombre_tema)))
+
+    def _tema_desde_windows(self) -> None:
+        acento = color_acento()
+        if acento:
+            self._crear_tema(semillas_de(acento, tema_sistema_apps()))
+
+    def _usar_paleta_tema(self) -> None:
+        self._poner_colores(paleta_tema(self.nombre_tema))
 
     def _actualizar_etiqueta_atenuacion(self, *_a) -> None:
         self.label_atenuacion.configure(text=tx("comun.porcentaje", valor=self.v_atenuacion.get()))
@@ -943,8 +1107,13 @@ class DialogoConfiguracion(tk.Toplevel):
         c["asomar_seg"] = self.spin_asomar_seg.var.get()
         c["altura"] = self.spin_altura.var.get()
         c["marcas_hora"] = bool(self.v_marcas.get())
-        c["estilo_trabajo"] = dict(self.estilos["trabajo"])
-        c["estilo_descanso"] = dict(self.estilos["descanso"])
+        c["estilo_trabajo"] = copy.deepcopy(self.estilos["trabajo"])
+        c["estilo_descanso"] = copy.deepcopy(self.estilos["descanso"])
+        c["origen_color"] = self.v_origen.get()
+        c["favoritos"] = copy.deepcopy(self.favoritos)
+        c["tema_propio"] = dict(self.tema_propio)
+        c["burbuja_color"] = self.v_burbuja.get()
+        c["burbuja_fondo"] = self.burbuja_fondo
 
         c["avisos"] = bool(self.v_avisos.get())
         inverso = {tx(f"hito.{h}"): h for h in TIPOS_HITO}
@@ -1010,6 +1179,7 @@ class DialogoConfiguracion(tk.Toplevel):
                 return
             _, c = self._recoger(estricto=False)
             visual = {k: copy.deepcopy(c[k]) for k in CLAVES_VISUALES}
+            visual["azar"] = copy.deepcopy(self.azar)
             tema = self._tema_deseado(visual["tema_app"])
             if tema != self.nombre_tema:
                 self._aplicar_tema(tema)
@@ -1025,8 +1195,10 @@ class DialogoConfiguracion(tk.Toplevel):
     def _pintar_previa(self, v: dict) -> None:
         ancho, alto = 360, 12
         tema = tema_efectivo_barra(v)
-        et = estilo_para_tema(v["estilo_trabajo"], tema, v["atenuacion"])
-        ed = estilo_para_tema(v["estilo_descanso"], tema, v["atenuacion"])
+        et, ed = (
+            estilo_en_tema(estilo_del_dia(v[f"estilo_{m}"], v["azar"], m), tema, v["atenuacion"])
+            for m in ("trabajo", "descanso")
+        )
         a, b, borde = int(ancho * 0.38), int(ancho * 0.55), int(ancho * 0.78)
         ahora = time.monotonic()
         estela = BRILLO_ANCHO

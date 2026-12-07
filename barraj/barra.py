@@ -17,16 +17,21 @@ from .animacion import (
     BRILLO_ATAQUE, BRILLO_CAIDA, BRILLO_MANTENER, duracion_salto, envolvente_brillo, respiracion,
     suavizar_salida,
 )
+from .azar import estilo_del_dia, generar
 from .bandeja import Bandeja
 from .burbujas import Burbuja, GestorBurbujas
 from .celebraciones import CelebracionEmojis, CelebracionImagen, CelebracionTexto
-from .color import estilo_para_tema
-from .config import VigiaPreferencias, cargar_preferencias, guardar_preferencias
+from .config import (
+    FAVORITOS_MAX, VigiaPreferencias, cargar_preferencias, guardar_preferencias,
+)
 from .dialogo import DialogoConfiguracion
 from .emojis import separar_emojis
 from .estado import Jornada
 from .pintor import BRILLO_ANCHO, ESTELA_SALTO, PintorBarra, recortar_segmentos
-from .temas import INTERVALO_TEMA_S, TEMAS, fondo_barra, tema_efectivo_app, tema_efectivo_barra
+from .temas import (
+    INTERVALO_TEMA_S, TEMAS, estilo_en_tema, fondo_barra, tema_efectivo_app, tema_efectivo_barra,
+    tokens_burbuja,
+)
 from .textos import tx
 from .tiempo import clave_hito, curva_recomendada, formatear_corto, parsear_hhmm
 from .ventanas import FUENTE
@@ -223,7 +228,7 @@ class BarraJ:
         self._dialogo_abierto = True
         inicio_def = (self.jornada.inicio or hora or datetime.now()).strftime("%H:%M")
         con_windows = inicio_windows.activado()
-        previa = copy.deepcopy(self.cfg)
+        previa, azar_previo = copy.deepcopy(self.cfg), self.jornada.azar
         cfg_dialogo = copy.deepcopy(self.cfg)
         if cfg_dialogo["curva"] is None:
             cfg_dialogo["curva"] = curva_recomendada(cfg_dialogo["duracion_min"])
@@ -233,26 +238,28 @@ class BarraJ:
             al_previsualizar=self._previsualizar,
             al_probar_celebracion=self._probar_celebracion,
             al_probar_aviso=self._probar_aviso,
-            con_windows=con_windows,
+            con_windows=con_windows, azar=azar_previo, al_tirar_dado=self.nuevo_azar,
         )
         self.root.wait_window(dialogo)
         self._dialogo_abierto = False
 
         if dialogo.resultado is None:
-            self.cfg = previa
+            self.cfg, self.jornada.azar = previa, azar_previo
             self._config_cambiada()
             return False
 
         texto_inicio, nueva, recordar = dialogo.resultado
         hi, mi = parsear_hhmm(texto_inicio)
-        self.cfg = nueva
+        self.cfg, self.jornada.azar = nueva, dialogo.azar
         if recordar:
             self._comprobar_guardado(guardar_preferencias(self.cfg))
             self.preferencias = copy.deepcopy(self.cfg)
-        elif nueva["empezar_sola"] != self.preferencias["empezar_sola"]:
-            # Solo tiene sentido para otros días: se recuerda siempre.
-            self.preferencias["empezar_sola"] = nueva["empezar_sola"]
-            self._comprobar_guardado(guardar_preferencias(self.preferencias))
+        else:
+            # Solo tienen sentido para otros días: se recuerdan siempre.
+            permanentes = {k: copy.deepcopy(nueva[k]) for k in ("empezar_sola", "favoritos")}
+            if any(self.preferencias[k] != v for k, v in permanentes.items()):
+                self.preferencias.update(permanentes)
+                self._comprobar_guardado(guardar_preferencias(self.preferencias))
         if dialogo.con_windows != con_windows and not inicio_windows.fijar(dialogo.con_windows):
             self._avisar(tx("aviso.sin_inicio_windows"), respetar=False)
 
@@ -321,6 +328,8 @@ class BarraJ:
         if self.jornada.completada and self._trabajo_restante() > 0:
             self.jornada.completada = False
             self._celebracion_pendiente = False
+        if self.jornada.inicio and self.cfg["origen_color"] != "fijo" and not self.jornada.azar:
+            self.jornada.azar = self.nuevo_azar(self.cfg)
         self._sincronizar_hitos()
         self._guardar_estado()
         self._config_cambiada()
@@ -337,12 +346,16 @@ class BarraJ:
             return
         self.preferencias.update(copy.deepcopy(cambios))
         self.cfg.update(copy.deepcopy(cambios))
+        if "origen_color" in cambios:
+            self.jornada.azar = None
         self._resolver_curva()
         self._jornada_cambiada()
 
     def _previsualizar(self, visual: dict) -> None:
         """Cambios en vivo mientras el diálogo está abierto."""
-        self.cfg.update(copy.deepcopy(visual))
+        visual = copy.deepcopy(visual)
+        self.jornada.azar = visual.pop("azar")
+        self.cfg.update(visual)
         self._aplicar_cambios_visuales()
 
     def _aplicar_cambios_visuales(self) -> None:
@@ -393,15 +406,42 @@ class BarraJ:
         if hasattr(self, "etiqueta"):
             self._estilizar_tooltip()
 
+    def estilo_actual(self, modo: str) -> dict:
+        return estilo_del_dia(self.cfg[f"estilo_{modo}"], self.jornada.azar, modo)
+
+    def tokens_burbuja(self) -> dict[str, str]:
+        return tokens_burbuja(self.cfg, self.tema_ui, self.estilo_actual(self.modo)["colores"][0])
+
+    def nuevo_azar(self, cfg: dict) -> dict:
+        favoritos = cfg["favoritos"] if cfg["origen_color"] == "favoritos" else ()
+        return generar(fondo_barra(tema_efectivo_barra(cfg)), favoritos)
+
+    def tirar_dado(self) -> None:
+        """Otros colores al azar para hoy, sin tocar los que haya configurados."""
+        if self.en_espera or self._dialogo_abierto:
+            return
+        self.jornada.azar = self.nuevo_azar(self.cfg)
+        self._guardar_estado()
+        self._aplicar_cambios_visuales()
+        self._actualizar_menu()
+
+    def guardar_favorito(self) -> None:
+        if not self.jornada.azar or self._dialogo_abierto:
+            return
+        receta = self.jornada.azar["receta"]
+        if receta not in self.preferencias["favoritos"]:
+            self.preferencias["favoritos"] = [*self.preferencias["favoritos"], receta][-FAVORITOS_MAX:]
+            self.cfg["favoritos"] = copy.deepcopy(self.preferencias["favoritos"])
+            self._comprobar_guardado(guardar_preferencias(self.preferencias))
+        self._avisar(tx("aviso.favorito"), respetar=False)
+
     def _estilo_render(self, modo: str) -> dict:
-        return estilo_para_tema(
-            self.cfg[f"estilo_{modo}"], self.tema_barra, self.cfg["atenuacion"]
-        )
+        return estilo_en_tema(self.estilo_actual(modo), self.tema_barra, self.cfg["atenuacion"])
 
     def _estilo_extra(self) -> dict:
         c = self.cfg["color_extra"]
-        return estilo_para_tema(
-            {"tipo": "plano", "c1": c, "c2": c}, self.tema_barra, self.cfg["atenuacion"]
+        return estilo_en_tema(
+            {"tipo": "plano", "colores": [c]}, self.tema_barra, self.cfg["atenuacion"]
         )
 
     # ----------------------------------------------------------------- barra

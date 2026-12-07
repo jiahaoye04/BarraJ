@@ -2,7 +2,7 @@
 
 # BarraJ
 
-![Version](https://img.shields.io/badge/version-3.0.0-2f81f7)
+![Version](https://img.shields.io/badge/version-3.1.0-2f81f7)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011-555555)
 ![Dependencies](https://img.shields.io/badge/dependencies-pystray%20%C2%B7%20pillow-2e8b57)
@@ -22,16 +22,14 @@ doesn't get in the way: clicks go straight through.
 > **The app is in Spanish for now.** This page gives the labels as they appear
 > on screen, with a translation.
 
-> ### 🆕 New in 3.0 · “Cimientos” (Foundations)
+> ### 🆕 New in 3.1 · “Color” (Colour)
 >
-> **`BarraJ.exe`**: you no longer need to install Python. BarraJ can **start
-> with Windows** and **start your workday on its own**, even if your computer
-> sleeps instead of shutting down. And it has the same name everywhere.
+> **Random colours** every workday, with dice 🎲 and favourites. **Gradients of
+> up to 5 colours**, **eight themes** and a generator to create your own. And
+> bubbles in any colour you like, with colour emojis.
 >
-> Coming from 2.x? Open 3.0 without closing the old version: it keeps your
-> settings and today's progress.
->
-> [Read the release notes →](docs/notas-de-version/3.0.0.en.md)
+> [Read the release notes →](docs/notas-de-version/3.1.0.en.md) ·
+> [New in 3.0 →](docs/notas-de-version/3.0.0.en.md)
 
 ---
 
@@ -46,7 +44,7 @@ doesn't get in the way: clicks go straight through.
 - [Settings](#settings)
 - [Milestone bubbles](#milestone-bubbles)
 - [Glow and jumps](#glow-and-jumps)
-- [Light and dark theme](#light-and-dark-theme)
+- [Themes](#themes)
 - [When your workday ends](#when-your-workday-ends)
 - [FAQ](#faq)
 - [Troubleshooting](#troubleshooting)
@@ -138,6 +136,8 @@ control for the app.
 |---|---|
 | **Cambiar modo** (switch mode) | The same as a left click. |
 | **Configurar** (settings) | Opens the settings window. |
+| **🎲 Otros colores para hoy** (other colours for today) | Changes the bar's colours for random ones. |
+| **Guardar estos colores en favoritos** (save to favourites) | Saves the style of today's random colours. |
 | **Probar celebración** (test celebration) | Plays the chosen celebration, so you can see it without waiting. |
 | **Silenciar avisos hoy** (mute bubbles today) | Silences bubbles until tomorrow. |
 | **Deshacer descanso automático** (undo automatic break) | Turns the last break marked for inactivity back into work. |
@@ -228,12 +228,16 @@ you make it; **Cancelar** (cancel) puts everything back.
 | Style | What it does |
 |---|---|
 | **Plano** (solid) | A single colour. |
-| **Degradado** (gradient) | From colour 1 to colour 2 along the whole bar. |
-| **Cambiante** (changing) | One colour that goes from 1 to 2 as the day advances. |
+| **Degradado** (gradient) | From 2 to 5 colours along the whole bar. |
+| **Cambiante** (changing) | One colour that moves through yours as the day advances. |
 | **En movimiento** (moving) | A gradient that moves gently. |
 
 - **Palettes**: Océano, Atardecer, Aurora, Neón, Bosque, Fuego, Lavanda and
   Grafito.
+- **Colores de cada jornada** (colours for each workday): yours, **new at
+  random**, or random ones based on **your favourites**. The dice 🎲 change them
+  for today only. *Guardar esta* saves the style, not the colours: each time you
+  get a different gradient of the same family.
 - Animated **preview**.
 
 ### Avisos, Celebración and Apariencia
@@ -256,7 +260,8 @@ A bubble tells you when you reach a point you choose. By default it appears
   10 s. You can also set a fixed time.
 
 If you prefer it above the tip of the bar, change it in **Configurar → Avisos →
-Mostrar**.
+Mostrar**. Below that you choose its **colour**: from the theme, from the current
+mode or custom.
 
 On the same tab, each milestone has a type, a value and a message:
 
@@ -308,11 +313,16 @@ always use the real time.
 
 ---
 
-## Light and dark theme
+## Themes
 
-- **App theme**: Sistema (system), Claro (light) or Oscuro (dark). It affects
-  the settings window (including the title bar), the tooltip and the bubbles. It
-  changes immediately and, with *Sistema*, follows Windows within seconds.
+- **App theme**: Sistema (system), Claro (light), Oscuro (dark), Medianoche
+  (midnight), Sakura, Bosque (forest), Terminal, Café (coffee) or Alto contraste
+  (high contrast). It affects the settings window, the tooltip and the bubbles.
+  It changes immediately and, with *Sistema*, follows Windows within seconds.
+- **Crear mi tema** (create my theme): from a colour, from the Windows accent
+  colour or with **Sorpréndeme** (surprise me). Text is adjusted automatically so
+  that it is easy to read.
+- **Usar sus colores en la barra**: makes the bar match the theme.
 - **Bar theme**, set separately:
 
 | Option | What it does |
@@ -427,7 +437,8 @@ backup. You can delete it whenever you like.
 
 | Version | Date | Main changes |
 |---------|------|--------------|
-| **3.0.0** | 2026-12-07 | `BarraJ.exe`, starting with Windows, automatic start, a single name · [notes](docs/notas-de-version/3.0.0.en.md) |
+| **3.1.0** | 2026-12-07 | Random colours, favourites, 5-colour gradients, 8 themes and a generator · [notes](docs/notas-de-version/3.1.0.en.md) |
+| 3.0.0 | 2026-12-07 | `BarraJ.exe`, starting with Windows, automatic start, a single name · [notes](docs/notas-de-version/3.0.0.en.md) |
 | 2.1.1 | 2026-12-04 | A short zigzag dismisses bubbles instantly · [notes (Spanish)](docs/notas-de-version/2.1.1.md) |
 | 2.1.0 | 2026-11-19 | Bubbles next to the cursor, shake to dismiss, jumps with a warning, final stretch · [notes (Spanish)](docs/notas-de-version/2.1.0.md) |
 | 2.0.0 | 2026-11-18 | Milestone bubbles, jumps, colour styles, themes, celebrations · [notes (Spanish)](docs/notas-de-version/2.0.0.md) |

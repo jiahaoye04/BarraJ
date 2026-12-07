@@ -33,6 +33,14 @@ class Bandeja:
             ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
+                tx("bandeja.dado"), self._accion(app.tirar_dado),
+                enabled=lambda _item: not app.en_espera,
+            ),
+            pystray.MenuItem(
+                tx("bandeja.guardar_colores"), self._accion(app.guardar_favorito),
+                enabled=lambda _item: app.jornada.azar is not None,
+            ),
+            pystray.MenuItem(
                 tx("bandeja.probar_celebracion"),
                 self._accion(lambda: app.lanzar_celebracion(app.cfg, lambda: None)),
             ),
@@ -63,10 +71,12 @@ class Bandeja:
         if self.app.en_horas_extra():
             d.ellipse((6, 6, 58, 58), fill=cfg["color_extra"])
             return img
-        estilo = cfg[f"estilo_{self.app.modo}"]
-        d.ellipse((6, 6, 58, 58), fill=estilo["c1"])
-        if estilo["tipo"] != "plano":
-            d.pieslice((6, 6, 58, 58), -90, 90, fill=estilo["c2"])
+        estilo = self.app.estilo_actual(self.app.modo)
+        colores = estilo["colores"] if estilo["tipo"] != "plano" else estilo["colores"][:1]
+        d.ellipse((6, 6, 58, 58), fill=colores[0])
+        giro = 360 / len(colores)
+        for i, color in enumerate(colores[1:], 1):
+            d.pieslice((6, 6, 58, 58), 90 + i * giro, 90 + (i + 1) * giro, fill=color)
         return img
 
     def actualizar_icono(self) -> None:

@@ -1,0 +1,8 @@
+{
+  "nombre": "Bosque",
+  "base": "oscuro",
+  "semillas": {
+    "acento": "#86cf7d",
+    "tinte": "#2f7a3f"
+  }
+}

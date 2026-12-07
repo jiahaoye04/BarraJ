@@ -1,0 +1,14 @@
+{
+  "nombre": "Medianoche",
+  "base": "oscuro",
+  "semillas": {
+    "acento": "#8aa8ff",
+    "tinte": "#2440a8"
+  },
+  "tokens": {
+    "fondo": "#10162b",
+    "superficie": "#1a2340",
+    "tarjeta": "#151c35",
+    "barra_fondo": "#0f1528"
+  }
+}

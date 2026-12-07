@@ -5,6 +5,7 @@ usa, qué se ha corregido y qué conviene saber antes de actualizar.
 
 | Versión | Nombre | Fecha |
 |---------|--------|-------|
+| [3.1.0](3.1.0.md) · [English](3.1.0.en.md) | «Color» | 7 de diciembre de 2026 |
 | [3.0.0](3.0.0.md) · [English](3.0.0.en.md) | «Cimientos» | 7 de diciembre de 2026 |
 | [2.1.1](2.1.1.md) | «Al instante» | 4 de diciembre de 2026 |
 | [2.1.0](2.1.0.md) | «Que no se te escape» | 19 de noviembre de 2026 |
