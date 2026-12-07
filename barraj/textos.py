@@ -57,7 +57,7 @@ ES = {
     "general.descanso_auto": "Descanso automático tras",
     "general.descanso_auto_fin": "min sin ratón ni teclado",
     "general.descanso_auto_pista": (
-        "Cuenta como descanso desde tu último movimiento. Si no lo era "
+        "Cuenta como descanso desde tu último movimiento. Si no lo era, "
         "se deshace desde el icono de la bandeja. No se marca en una llamada "
         "(micrófono o cámara en uso) ni con algo a pantalla completa."
     ),
