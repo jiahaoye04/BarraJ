@@ -2,7 +2,7 @@
 
 # BarraJ
 
-![Versión](https://img.shields.io/badge/versi%C3%B3n-3.1.0-2f81f7)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-3.2.0-2f81f7)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows%2011-555555)
 ![Dependencias](https://img.shields.io/badge/dependencias-pystray%20%C2%B7%20pillow-2e8b57)
@@ -20,14 +20,13 @@ atraviesan.
   quedan 10 minutos.
 - Y al terminar, lo celebra.
 
-> ### 🆕 Novedades de la 3.1 · «Color»
+> ### 🆕 Novedades de la 3.2 · «Monitores»
 >
-> **Colores al azar** cada jornada, con dado 🎲 y favoritos. **Degradados de
-> hasta 5 colores**, **ocho temas** y un generador para crear el tuyo. Y las
-> burbujas, del color que quieras y con emojis a color.
+> La barra, en **el monitor que elijas**, **siguiendo al ratón** o **en cadena**
+> por todas tus pantallas. Y las **llamadas** ya no cuentan como descanso.
 >
-> [Leer las notas de la versión →](docs/notas-de-version/3.1.0.md) ·
-> [Novedades de la 3.0 →](docs/notas-de-version/3.0.0.md)
+> [Leer las notas de la versión →](docs/notas-de-version/3.2.0.md) ·
+> [Novedades de la 3.1 →](docs/notas-de-version/3.1.0.md)
 
 ---
 
@@ -168,8 +167,11 @@ sales**.
 
 Opcional, en **Configurar → General**. Si pasas N minutos sin tocar ratón ni
 teclado, la barra pasa a descanso **desde tu último movimiento**. Al volver,
-una burbuja te dice cuánto ha contado. ¿Era una reunión? **Deshacer descanso
-automático** en la bandeja.
+una burbuja te dice cuánto ha contado.
+
+No se marca en una **llamada** (con el micrófono o la cámara en uso) ni con algo
+a **pantalla completa**. Si aun así se equivoca, **Deshacer descanso automático**
+en la bandeja.
 
 ---
 
@@ -222,7 +224,7 @@ tocas; **Cancelar** lo deja todo como estaba.
 | **Oculta + asomar** | Además, se asoma sola cada N minutos durante unos segundos. |
 | **Oculta + aparecer con cada salto** | Aparece 2 s antes de cada salto y se esconde al terminar. Solo con el avance por saltos; mejor con saltos de 10 min o más. |
 
-- **Altura** de 2 a 8 píxeles y **marcas** por cada hora trabajada.
+- **Altura** de 2 a 8 píxeles, adaptada a la escala de cada pantalla, y **marcas** por cada hora trabajada.
 - **Color en trabajo** y **en descanso**, cada uno con su estilo:
 
 | Estilo | Qué hace |
@@ -239,6 +241,17 @@ tocas; **Cancelar** lo deja todo como estaba.
   guarda el estilo, no los colores: cada vez sale un degradado distinto de la
   misma familia.
 - **Vista previa** animada.
+
+### Monitores
+
+| Opción | Qué hace |
+|---|---|
+| **En un monitor fijo** | El que elijas. De serie, el principal. |
+| **Siguiendo al ratón** | Pasa al monitor del cursor cuando lleva en él un segundo. |
+| **En varios, en cadena** | La jornada se reparte a partes iguales entre los que marques, en el orden que digas. |
+
+Si desconectas un monitor elegido, la barra se queda en los demás o vuelve al
+principal, y regresa sola cuando lo conectes.
 
 ### Avisos, Celebración y Apariencia
 
@@ -365,7 +378,7 @@ No. La segunda se cierra sola y, si BarraJ estaba esperando al día siguiente,
 abre **Configurar**.
 
 **Me marcó descanso mientras veía un vídeo.**
-*Deshacer descanso automático* en la bandeja. Si te pasa a menudo, sube los
+Solo pasa si no está a pantalla completa. *Deshacer descanso automático* en la bandeja. Si te pasa a menudo, sube los
 minutos o desactiva la opción.
 
 **¿La barra tapa los menús del clic derecho?**
@@ -376,10 +389,9 @@ arriba en menos de medio segundo.
 Con los que van a pantalla completa de verdad (vídeos, juegos con F11). Vuelve
 sola al salir de ese modo.
 
-**La barra se ve más fina desde la 2.1.**
-Desde la 2.1 la barra se pinta en píxeles reales en pantallas con escalado
-(125 %, 150 %…), y por eso se ve más nítida, pero también algo más fina.
-Súbele la altura en **Configurar → Barra**.
+**La barra se ve más gruesa desde la 3.2.**
+En pantallas con escalado (125 %, 150 %…) la altura se adapta ahora al monitor,
+para que se vea igual en todos. Bájala en **Configurar → Barra**.
 
 **La burbuja no apunta bien a la barra o al cursor.**
 Crea un fichero vacío llamado `diagnostico.on` en `%APPDATA%\BarraJ\`,
@@ -437,7 +449,8 @@ como respaldo. Puedes borrarla cuando quieras.
 
 | Versión | Fecha | Lo principal |
 |---------|-------|--------------|
-| **3.1.0** | 2026-12-07 | Colores al azar, favoritos, degradados de 5 colores, 8 temas y generador · [notas](docs/notas-de-version/3.1.0.md) |
+| **3.2.0** | 2026-12-07 | Monitor fijo, siguiendo al ratón o en cadena; las llamadas no son descanso · [notas](docs/notas-de-version/3.2.0.md) |
+| 3.1.0 | 2026-12-07 | Colores al azar, favoritos, degradados de 5 colores, 8 temas y generador · [notas](docs/notas-de-version/3.1.0.md) |
 | 3.0.0 | 2026-12-07 | `BarraJ.exe`, inicio con Windows, empezar sola, nombre único · [notas](docs/notas-de-version/3.0.0.md) |
 | 2.1.1 | 2026-12-04 | La sacudida cierra al instante con un zigzag corto · [notas](docs/notas-de-version/2.1.1.md) |
 | 2.1.0 | 2026-11-19 | Avisos junto al cursor, cierre con sacudida, saltos con preaviso, recta final · [notas](docs/notas-de-version/2.1.0.md) |

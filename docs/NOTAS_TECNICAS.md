@@ -9,6 +9,60 @@ Las entradas van de la más nueva a la más antigua.
 
 ---
 
+## 3.2.0 · 2026-12-07 — «Monitores»
+
+### Una barra, varias franjas
+
+- La lógica (segmentos, punta, saltos, marcas) trabaja sobre **la barra
+  entera**, `self.ancho` píxeles. Para repartir a partes iguales con anchos
+  distintos, todos los monitores cuentan como el más ancho:
+  `n × max(anchos)`.
+- `Franja` es la ventana de un monitor. Pinta la barra entera a la escala de su
+  pantalla y recorta su trozo. Pintar de más sale barato, porque es una fila de
+  1 px, y así la estela pasa de un monitor a otro sin casos especiales.
+- Con un solo monitor la escala es 1 y el resultado es el de siempre.
+- Al cambiar el ancho total, `_reescalar` mueve la punta y el salto en curso a
+  la misma fracción de la jornada.
+- `altura_visible` pasa a medirse a 96 ppp. Cada franja la convierte a sus
+  píxeles con `floor(x + 0.5)`.
+
+### Monitores
+
+- `EnumDisplayMonitors` + `GetDpiForMonitor`, una vez por segundo: tarda menos
+  de 0,1 ms, y evita depender de `WM_DISPLAYCHANGE`, que Tk no expone.
+- La lista puede salir vacía al suspender: se conserva la anterior.
+- Se identifican por nombre de dispositivo y resolución. No se busca otro
+  parecido: si falta, se usa el principal, y la configuración no se toca, para
+  que vuelva al reconectarlo.
+- Una cadena vacía significa «todos, de izquierda a derecha», e incluye los que
+  se conecten después.
+
+### Micrófono y cámara
+
+- `ConsentStore`: `LastUsedTimeStop = 0` mientras una aplicación lo usa. Si la
+  aplicación muere de golpe, el 0 se queda: se ignoran los usos que empezaron
+  antes de encender el equipo.
+- Al acabar la llamada, la inactividad se cuenta **desde ese momento**. Si no,
+  una llamada de 40 min sin tocar el ratón se convertiría en descanso al colgar.
+- Con la sesión bloqueada sí se marca descanso: `pantalla_completa` excluye el
+  estado 1.
+
+### Fallos encontrados por el camino
+
+- `deiconify()` antes de `geometry()` en una ventana que nunca se ha mostrado la
+  deja en la esquina superior izquierda. La geometría va primero.
+
+### Pruebas
+
+- `python -m unittest`: 78 pruebas. Nuevas en `tests/test_monitores.py`.
+- Aplicación real con tres monitores, al 175 % y al 100 %, uno encima de otro y
+  otro al lado: posición y tamaño de cada franja según Windows, fundido, cadena,
+  burbuja sobre la punta, tooltip y vista previa. El cursor, la desconexión y la
+  llamada se simularon.
+- Sin probar: desenchufar un monitor de verdad y una llamada real.
+
+---
+
 ## 3.1.0 · 2026-12-07 — «Color»
 
 ### OKLCH y degradados
@@ -709,12 +763,14 @@ descansar no retrasaba la hora de salida. Modelo incorrecto para mi horario real
 
 ## Pendiente / ideas
 
-Lo planificado está en la [hoja de ruta](HOJA_DE_RUTA.md): varios monitores y detección de reuniones (3.2) e interfaz
-nueva (4.0). Aquí queda lo que no tiene versión:
+Lo planificado está en la [hoja de ruta](HOJA_DE_RUTA.md): interfaz nueva
+(4.0). Aquí queda lo que no tiene versión:
 
 - Probar lo que la 3.0 dejó sin probar (ver arriba).
 - Confirmar con `diagnostico.log` que la burbuja cuadra con escalados del
   125 % y del 150 %, y con monitores de escalado distinto a la vez.
+- El texto de las burbujas y del tooltip usa la escala del monitor principal en
+  todas las pantallas.
 - Salir sin borrar el progreso del día. Hoy *Terminar* siempre lo borra, y para
   actualizar a media jornada hay que usar el Administrador de tareas.
 - Días laborables para «Empezar sola».

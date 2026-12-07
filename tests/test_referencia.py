@@ -40,6 +40,7 @@ def _jornada(inicio, tramos, cfg, momento, hitos) -> dict:
 NUEVAS = (
     "empezar_sola",                                                             # 3.0
     "origen_color", "favoritos", "tema_propio", "burbuja_color", "burbuja_fondo",     # 3.1
+    "monitor_modo", "monitor_fijo", "monitores_cadena",                         # 3.2
 )
 
 

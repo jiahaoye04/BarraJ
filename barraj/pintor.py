@@ -70,6 +70,7 @@ class PintorBarra:
         px_borde: int,
         marcas: list,
         estela: int = BRILLO_ANCHO,
+        recorte: tuple[int, int] | None = None,
     ) -> Image.Image:
         fila = Image.new("RGB", (ancho, 1), hex_a_rgb(fondo))
         desplazamiento = int((t_anim / PERIODO_MOVIMIENTO) % 1.0 * ancho)
@@ -100,8 +101,10 @@ class PintorBarra:
         if brillo > 0.01 and px_borde > 0:
             self._brillo(px, ancho, px_borde, brillo, estela)
 
+        if recorte:
+            fila = fila.crop((recorte[0], 0, recorte[1], 1))
         if alto != 1:
-            fila = fila.resize((ancho, alto), Image.NEAREST)
+            fila = fila.resize((fila.width, alto), Image.NEAREST)
         return fila
 
     @staticmethod

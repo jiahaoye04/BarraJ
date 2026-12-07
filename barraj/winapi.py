@@ -9,6 +9,8 @@ import winreg
 from ctypes import wintypes
 from datetime import datetime
 
+from .monitores import Monitor
+
 user32 = ctypes.windll.user32
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 user32.SetWindowLongW.restype = ctypes.c_long
@@ -20,6 +22,7 @@ kernel32.CreateEventW.restype = wintypes.HANDLE
 kernel32.SetEvent.argtypes = [wintypes.HANDLE]
 kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
 kernel32.GetTickCount.restype = wintypes.DWORD
+kernel32.GetTickCount64.restype = ctypes.c_ulonglong
 user32.FindWindowExW.restype = wintypes.HWND
 user32.MonitorFromPoint.restype = wintypes.HMONITOR
 user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
@@ -123,6 +126,50 @@ class MONITORINFO(ctypes.Structure):
 
 
 MONITOR_DEFAULTTONEAREST = 2
+MONITORINFOF_PRIMARY = 1
+
+
+class MONITORINFOEX(ctypes.Structure):
+    _fields_ = [*MONITORINFO._fields_, ("szDevice", wintypes.WCHAR * 32)]
+
+
+_PROC_MONITOR = ctypes.WINFUNCTYPE(
+    wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM
+)
+
+
+def _dpi_monitor(hmon: int) -> int:
+    x, y = wintypes.UINT(96), wintypes.UINT(96)
+    try:
+        ctypes.windll.shcore.GetDpiForMonitor(
+            wintypes.HMONITOR(hmon), 0, ctypes.byref(x), ctypes.byref(y))
+    except (AttributeError, OSError):
+        pass
+    return x.value or 96
+
+
+def _rect(r: wintypes.RECT) -> tuple[int, int, int, int]:
+    return r.left, r.top, r.right, r.bottom
+
+
+def monitores() -> list[Monitor]:
+    """Los monitores conectados. Puede salir vacía un instante al suspender o al cambiarlos."""
+    encontrados: list[Monitor] = []
+
+    def uno(hmon, _hdc, _rect_, _dato) -> bool:
+        info = MONITORINFOEX()
+        info.cbSize = ctypes.sizeof(MONITORINFOEX)
+        if user32.GetMonitorInfoW(wintypes.HMONITOR(hmon), ctypes.byref(info)):
+            limites, trabajo = _rect(info.rcMonitor), _rect(info.rcWork)
+            if trabajo[2] > trabajo[0] and trabajo[3] > trabajo[1]:
+                encontrados.append(Monitor(
+                    info.szDevice, limites, trabajo, _dpi_monitor(hmon),
+                    bool(info.dwFlags & MONITORINFOF_PRIMARY),
+                ))
+        return True
+
+    user32.EnumDisplayMonitors(None, None, _PROC_MONITOR(uno), 0)
+    return encontrados
 
 
 def area_monitor(x: int, y: int) -> tuple[int, int, int, int]:
@@ -189,9 +236,10 @@ def dpi_ventana(hwnd: int) -> int:
         return 96
 
 
-def tamano_pantalla() -> tuple[int, int]:
-    """Ancho y alto del monitor principal, en píxeles físicos."""
-    return user32.GetSystemMetrics(SM_CXSCREEN), user32.GetSystemMetrics(SM_CYSCREEN)
+def monitor_de_reserva() -> Monitor:
+    """El principal, para arrancar aunque Windows no dé la lista de monitores."""
+    ancho, alto = user32.GetSystemMetrics(SM_CXSCREEN), user32.GetSystemMetrics(SM_CYSCREEN)
+    return Monitor("", (0, 0, ancho, alto), _rect(area_trabajo()), principal=True)
 
 
 def segundos_inactivo() -> float:
@@ -337,6 +385,47 @@ def _estado_notificaciones() -> int:
 
 def sesion_bloqueada() -> bool:
     return _estado_notificaciones() == 1
+
+
+def pantalla_completa() -> bool:
+    """True con una app a pantalla completa o en modo presentación (no si está bloqueado)."""
+    return _estado_notificaciones() in (2, 3, 4)
+
+
+CLAVE_PERMISOS = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore"
+
+
+def _en_uso(ruta: str, desde: int) -> bool:
+    """
+    ¿Hay alguna app usando ahora ese permiso? Windows apunta cuándo empezó y
+    cuándo acabó cada una; mientras lo usa, el final es 0. Se descartan las que
+    empezaron antes de `desde`: son de una app que murió sin apuntar el final.
+    """
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, ruta) as clave:
+            apps = [winreg.EnumKey(clave, i) for i in range(winreg.QueryInfoKey(clave)[0])]
+    except OSError:
+        return False
+    for app in apps:
+        if app == "NonPackaged":            # las de escritorio, un nivel más abajo
+            if _en_uso(rf"{ruta}\{app}", desde):
+                return True
+            continue
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"{ruta}\{app}") as clave:
+                if winreg.QueryValueEx(clave, "LastUsedTimeStop")[0] == 0 and (
+                    winreg.QueryValueEx(clave, "LastUsedTimeStart")[0] >= desde
+                ):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def micro_o_camara_en_uso() -> bool:
+    encendido = time.time() - kernel32.GetTickCount64() / 1000
+    desde = int((encendido + 11644473600) * 1e7)        # FILETIME: desde 1601, en 100 ns
+    return any(_en_uso(rf"{CLAVE_PERMISOS}\{p}", desde) for p in ("microphone", "webcam"))
 
 
 def pantalla_ocupada() -> bool:

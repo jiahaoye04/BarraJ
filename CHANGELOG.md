@@ -16,6 +16,31 @@ Las decisiones técnicas, en [`docs/NOTAS_TECNICAS.md`](docs/NOTAS_TECNICAS.md).
 
 ---
 
+## [3.2.0] — 2026-12-07 · «Monitores»
+
+[Notas de la versión completas →](docs/notas-de-version/3.2.0.md)
+
+### Añadido
+
+- Pestaña **Monitores**, con tres modos: un monitor fijo, siguiendo al ratón o
+  varios en cadena, con la jornada repartida a partes iguales.
+- El descanso automático no se marca con el **micrófono o la cámara en uso** ni
+  con una aplicación a **pantalla completa**. La inactividad cuenta desde que
+  acaba.
+
+### Cambiado
+
+- La altura de la barra y la estela del brillo se escalan según cada monitor. En
+  pantallas con escalado la barra se ve más gruesa.
+- La celebración sale en el monitor donde está la punta de la barra.
+
+### Corregido
+
+- La barra se recoloca al cambiar la resolución, los monitores o la barra de
+  tareas. Antes había que reiniciarla.
+
+---
+
 ## [3.1.0] — 2026-12-07 · «Color»
 
 [Notas de la versión completas →](docs/notas-de-version/3.1.0.md)
@@ -291,6 +316,7 @@ Primera versión.
 - Tooltip con el tiempo restante.
 - Progreso del día guardado entre reinicios.
 
+[3.2.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v3.2.0
 [3.1.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v3.1.0
 [3.0.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v3.0.0
 [2.1.1]: https://github.com/jiahaoye04/BarraJ/releases/tag/v2.1.1

@@ -9,6 +9,7 @@ import time
 from . import rutas
 from .azar import receta_valida
 from .color import color_valido
+from .monitores import MODOS_MONITOR, ficha_valida
 from .textos import tx
 from .tiempo import CURVAS, minutos_hhmm
 
@@ -67,6 +68,9 @@ def config_por_defecto() -> dict:
         "asomar_seg": 5,
         "altura": ALTURA_DEF,
         "marcas_hora": False,
+        "monitor_modo": "fijo",
+        "monitor_fijo": None,               # None = el principal
+        "monitores_cadena": [],             # vacía = todos, de izquierda a derecha
         "estilo_trabajo": {"tipo": "plano", "colores": [COLOR_TRABAJO_DEF, COLOR_TRABAJO2_DEF]},
         "estilo_descanso": {"tipo": "plano", "colores": [COLOR_DESCANSO_DEF, COLOR_DESCANSO2_DEF]},
         "origen_color": "fijo",             # o uno nuevo al azar cada jornada
@@ -194,6 +198,15 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     c["asomar_seg"] = entero(d.get("asomar_seg"), 1, 120, base["asomar_seg"])
     c["altura"] = entero(d.get("altura"), ALTURA_MIN, ALTURA_MAX, base["altura"])
     c["marcas_hora"] = bool(d.get("marcas_hora", base["marcas_hora"]))
+    c["monitor_modo"] = _opcion(d.get("monitor_modo"), MODOS_MONITOR, base["monitor_modo"])
+    c["monitor_fijo"] = base["monitor_fijo"]
+    if "monitor_fijo" in d and (d["monitor_fijo"] is None or ficha_valida(d["monitor_fijo"])):
+        c["monitor_fijo"] = ficha_valida(d["monitor_fijo"])
+    cadena = d.get("monitores_cadena")
+    c["monitores_cadena"] = base["monitores_cadena"]
+    if isinstance(cadena, list):
+        fichas = [f for f in map(ficha_valida, cadena) if f]
+        c["monitores_cadena"] = [f for i, f in enumerate(fichas) if f not in fichas[:i]]
     c["estilo_trabajo"] = _estilo(d.get("estilo_trabajo"), base["estilo_trabajo"])
     c["estilo_descanso"] = _estilo(d.get("estilo_descanso"), base["estilo_descanso"])
     c["origen_color"] = _opcion(d.get("origen_color"), ORIGENES_COLOR, base["origen_color"])

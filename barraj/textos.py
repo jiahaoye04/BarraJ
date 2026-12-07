@@ -33,6 +33,7 @@ ES = {
     # --------------------------------------------------------------- pestañas
     "pestana.general": "General",
     "pestana.barra": "Barra",
+    "pestana.monitores": "Monitores",
     "pestana.avisos": "Avisos",
     "pestana.celebracion": "Celebración",
     "pestana.apariencia": "Apariencia",
@@ -56,8 +57,9 @@ ES = {
     "general.descanso_auto": "Descanso automático tras",
     "general.descanso_auto_fin": "min sin ratón ni teclado",
     "general.descanso_auto_pista": (
-        "Cuenta como descanso desde tu último movimiento. Si no lo era "
-        "(un vídeo, una reunión), se deshace desde el icono de la bandeja."
+        "Cuenta como descanso desde tu último movimiento. Si no lo era, "
+        "se deshace desde el icono de la bandeja. No se marca en una llamada "
+        "(micrófono o cámara en uso) ni con algo a pantalla completa."
     ),
 
     "general.arranque": "Arranque",
@@ -69,6 +71,27 @@ ES = {
     ),
 
     # ------------------------------------------------------------------ Barra
+    "monitores.donde": "Dónde se ve la barra",
+    "monitores.fijo": "En un monitor fijo:",
+    "monitores.raton": "Siguiendo al ratón",
+    "monitores.raton_pista": "Pasa al monitor del cursor cuando lleva en él un segundo.",
+    "monitores.cadena": "En varios monitores, en cadena",
+    "monitores.cadena_pista": (
+        "La jornada se reparte a partes iguales y la barra pasa de un monitor al "
+        "siguiente, en este orden. Con dos, el primero llega hasta el 50 %."
+    ),
+    "monitores.principal": "El principal",
+    "monitores.nombre": "Monitor {n} · {ancho} × {alto}",
+    "monitores.nombre_principal": "Monitor {n} · {ancho} × {alto} (principal)",
+    "monitores.nombre_ausente": "Monitor {n} · {ancho} × {alto} (desconectado)",
+    "monitores.subir": "↑",
+    "monitores.bajar": "↓",
+    "monitores.pista": (
+        "Si se desconecta un monitor elegido, la barra se queda en los demás o "
+        "vuelve al principal, y regresa sola cuando lo conectes. La altura se "
+        "adapta a la escala de cada pantalla."
+    ),
+
     "barra.visibilidad": "Visibilidad",
     "barra.vis_siempre": "Siempre visible",
     "barra.vis_auto": "Oculta; aparece al pasar el ratón por abajo",
