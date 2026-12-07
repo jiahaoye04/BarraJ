@@ -1,6 +1,8 @@
+🇪🇸 Español · [🇬🇧 English](README.en.md)
+
 # BarraJ
 
-![Versión](https://img.shields.io/badge/versi%C3%B3n-2.1.1-2f81f7)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-3.0.0-2f81f7)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows%2011-555555)
 ![Dependencias](https://img.shields.io/badge/dependencias-pystray%20%C2%B7%20pillow-2e8b57)
@@ -8,9 +10,9 @@
 **Una barra finísima encima de la barra de tareas que se llena a lo largo de
 tu jornada laboral.**
 
-BarraJ (en la bandeja, *Barra de jornada*) te dice de un vistazo cuánto llevas
-y cuánto te queda, sin ventanas, sin alarmas y sin quitarte el foco. No se
-puede pulsar ni estorba: los clics la atraviesan.
+BarraJ te dice de un vistazo cuánto llevas y cuánto te queda, sin ventanas, sin
+alarmas y sin quitarte el foco. No se puede pulsar ni estorba: los clics la
+atraviesan.
 
 - Ves avanzar el día sin mirar el reloj.
 - El descanso no cuenta como trabajo: tu hora de salida se recalcula sola.
@@ -18,18 +20,17 @@ puede pulsar ni estorba: los clics la atraviesan.
   quedan 10 minutos.
 - Y al terminar, lo celebra.
 
-> ### 🆕 Novedades de la 2.1 · «Que no se te escape»
+> ### 🆕 Novedades de la 3.0 · «Cimientos»
 >
-> Los **avisos aparecen junto al cursor** y se quitan **sacudiendo el ratón**.
-> Los saltos llegan con **preaviso**, para que te dé tiempo a mirar. Hay una
-> **recta final** sin saltos, un modo para **aparecer con cada salto**, y la
-> burbuja de la barra ya **apunta a la punta**.
+> **`BarraJ.exe`**: ya no hace falta instalar Python. BarraJ puede **iniciarse
+> con Windows** y **empezar sola** la jornada, también si suspendes el equipo
+> en vez de apagarlo. Y se llama igual en todas partes.
 >
-> **2.1.1:** la sacudida ya no tiene que ser larga. Un zigzag corto y rápido
-> cierra el aviso al instante.
+> Si vienes de la 2.x, abre la 3.0 sin cerrar la anterior: conserva tu
+> configuración y el progreso del día.
 >
-> [Leer las notas de la versión →](docs/notas-de-version/2.1.0.md) ·
-> [Novedades de la 2.0 →](docs/notas-de-version/2.0.0.md)
+> [Leer las notas de la versión →](docs/notas-de-version/3.0.0.md) ·
+> [Novedades de la 2.1 →](docs/notas-de-version/2.1.0.md)
 
 ---
 
@@ -40,6 +41,7 @@ puede pulsar ni estorba: los clics la atraviesan.
 - [Primeros pasos](#primeros-pasos)
 - [El icono de la bandeja](#el-icono-de-la-bandeja)
 - [Trabajo y descanso](#trabajo-y-descanso)
+- [Inicio con Windows](#inicio-con-windows)
 - [Configuración](#configuración)
 - [Avisos de hito](#avisos-de-hito)
 - [Brillo y avance por saltos](#brillo-y-avance-por-saltos)
@@ -54,45 +56,61 @@ puede pulsar ni estorba: los clics la atraviesan.
 
 ## Requisitos
 
-- **Windows 11.**
-- **Python 3.10 o superior**, del instalador oficial de
-  [python.org](https://www.python.org/downloads/).
-- Dos librerías, para el icono de la bandeja y los gráficos. Instálalas una
-  vez desde una consola:
+**Windows 11.** Nada más, si usas `BarraJ.exe`.
 
-  ```
-  pip install pystray pillow
-  ```
+Para ejecutarla desde el código hace falta también **Python 3.10 o superior**,
+del instalador oficial de [python.org](https://www.python.org/downloads/), y
+dos librerías:
+
+```
+pip install pystray pillow
+```
 
 ---
 
 ## Instalación
 
+1. Descarga `BarraJ-X.Y.Z-windows.zip` de la
+   [última versión](https://github.com/jiahaoye04/BarraJ/releases/latest).
+2. Descomprímelo donde vaya a quedarse. `BarraJ.exe` necesita la carpeta
+   `_internal` que tiene al lado.
+3. Haz doble clic en `BarraJ.exe`.
+
+> **«Windows protegió su PC».** Puede salir la primera vez, porque el
+> ejecutable no está firmado. Pulsa **Más información → Ejecutar de todas
+> formas**.
+
+### Desde el código
+
 1. Descarga el repositorio: botón **Code → Download ZIP**, o
    `git clone https://github.com/jiahaoye04/BarraJ.git`.
-2. Deja juntos en la misma carpeta:
-   - `barra_jornada.py`
-   - `jornada.bat`
-   - `cerrar_jornada.bat`
-3. Haz doble clic en `jornada.bat`.
+2. Deja juntos `BarraJ.bat`, `BarraJ.pyw` y la carpeta `barraj`.
+3. Haz doble clic en `BarraJ.bat`.
 
 **Si al abrirlo no pasa nada**, mira [Si algo falla](#si-algo-falla).
 
-### Actualizar a una versión nueva
+### Actualizar desde la 2.x
 
-1. Cierra la barra: **Terminar** en el menú de la bandeja.
-2. Sustituye `barra_jornada.py` por el nuevo.
+Instala la 3.0 como si fuera nueva y ábrela. **No pulses *Terminar* en la
+versión anterior**, porque borra el progreso del día: la 3.0 la cierra sola,
+copia tus datos y sigue donde estaba. Después puedes borrar los ficheros de la
+versión antigua.
+
+### Actualizar desde la 3.0 o posterior
+
+1. Cierra BarraJ. Si ya has acabado el día, con **Terminar** en la bandeja. Si
+   tienes una jornada en marcha, finaliza BarraJ desde el **Administrador de
+   tareas**: así no se borra el progreso.
+2. Sustituye la carpeta por la nueva.
 3. Ábrela como siempre.
 
-Tus preferencias se conservan y, si vienen de una versión antigua, se
-convierten solas. Si tenías una jornada en marcha, sigue donde estaba. La
-versión instalada aparece abajo a la izquierda en **Configurar**.
+La versión instalada aparece abajo a la izquierda en **Configurar**.
 
 ---
 
 ## Primeros pasos
 
-1. Haz doble clic en `jornada.bat`. Se abre la ventana de configuración.
+1. Haz doble clic en `BarraJ.exe` (o en `BarraJ.bat`). Se abre la ventana de configuración.
 2. Rellena:
    - **Hora de inicio**: a qué hora has empezado. Vale `9`, `9:30`, `9.30` o
      `9,30`.
@@ -103,7 +121,8 @@ Y ya está. No hay que hacer nada más durante el día.
 
 > **Que no te lo pregunte todo cada mañana.** Marca **Recordar esta
 > configuración para los próximos días** y mañana vendrá todo rellenado. De
-> fábrica son 8:30 horas.
+> fábrica son 8:30 horas. Y si activas
+> [el inicio con Windows](#inicio-con-windows), puede empezar sola.
 
 ---
 
@@ -155,6 +174,26 @@ automático** en la bandeja.
 
 ---
 
+## Inicio con Windows
+
+En **Configurar → General → Arranque**:
+
+- **Iniciar con Windows**: BarraJ se abre al iniciar sesión y te pide la hora
+  de inicio.
+- **Empezar sola con la hora de encendido**: no pregunta. La jornada empieza
+  con la hora a la que inicias sesión o vuelves al equipo, y un aviso te la
+  dice. Si no es correcta, cámbiala en **Configurar**.
+
+**¿Suspendes el equipo en vez de apagarlo?** También funciona. Al acabar la
+jornada, la barra se quita y BarraJ espera en la bandeja. Cuando vuelves otro
+día, empieza uno nuevo. Mientras espera, un clic en el icono abre
+**Configurar**.
+
+Si trabajas pasada la medianoche no se corta nada: solo hay día nuevo tras 3
+horas sin tocar el equipo, y nunca empieza solo antes de las 5:00.
+
+---
+
 ## Configuración
 
 Cinco pestañas. Casi todo lo visual se ve **en directo** en la barra mientras
@@ -171,6 +210,7 @@ tocas; **Cancelar** lo deja todo como estaba.
 - **Al completar la jornada**: celebrar y cerrar, o celebrar y **seguir
   contando horas extra**.
 - **Inactividad**: descanso automático.
+- **Arranque**: [inicio con Windows](#inicio-con-windows) y empezar sola.
 
 ### Barra
 
@@ -302,7 +342,8 @@ Celebración**:
 
 Puedes seguir trabajando mientras: no bloquea nada. Después, según lo que
 hayas elegido, la barra **se cierra sola** o **sigue contando horas extra**
-en su propio color.
+en su propio color. Con el [inicio con Windows](#inicio-con-windows) activado,
+al cerrarse espera en la bandeja al día siguiente.
 
 ---
 
@@ -312,7 +353,8 @@ en su propio color.
 No. Vuelve a abrirlo: recupera el progreso automáticamente, sin preguntar.
 
 **Si lo abro dos veces, ¿salen dos barras?**
-No. La segunda se cierra sola.
+No. La segunda se cierra sola y, si BarraJ estaba esperando al día siguiente,
+abre **Configurar**.
 
 **Me marcó descanso mientras veía un vídeo.**
 *Deshacer descanso automático* en la bandeja. Si te pasa a menudo, sube los
@@ -332,7 +374,7 @@ Desde la 2.1 la barra se pinta en píxeles reales en pantallas con escalado
 Súbele la altura en **Configurar → Barra**.
 
 **La burbuja no apunta bien a la barra o al cursor.**
-Crea un fichero vacío llamado `diagnostico.on` en `%APPDATA%\barra_jornada\`,
+Crea un fichero vacío llamado `diagnostico.on` en `%APPDATA%\BarraJ\`,
 espera a que salga un aviso y envía el `diagnostico.log` que aparece al lado.
 Para desactivarlo, borra `diagnostico.on`.
 
@@ -342,40 +384,44 @@ destello, un salto o con el degradado en movimiento. Mientras hay una burbuja
 en pantalla, la burbuja se redibuja a 60 fps para seguir al ratón.
 
 **El progreso se borra al día siguiente, ¿es normal?**
-Sí. Cada mañana empieza un día nuevo y te pide la hora de inicio.
+Sí. Cada mañana empieza un día nuevo y te pide la hora de inicio, salvo que
+hayas activado **Empezar sola**.
 
 ---
 
 ## Si algo falla
 
-**Al hacer doble clic en `jornada.bat` no pasa nada.**
+**Al hacer doble clic en `BarraJ.bat` no pasa nada.**
 Lo más habitual es que falten `pystray` o `pillow` (ver
 [Requisitos](#requisitos)) o que Windows no encuentre Python. En el segundo
-caso, edita `jornada.bat` con el Bloc de notas y pon en la línea
+caso, edita `BarraJ.bat` con el Bloc de notas y pon en la línea
 `set "PYTHONW=..."` la ruta completa a tu `pythonw.exe`.
 
 **La barra se ha quedado colgada o no encuentras el icono.**
-Haz doble clic en **`cerrar_jornada.bat`**. Te pide confirmación, cierra el
+Haz doble clic en **`BarraJ-cerrar.bat`**. Te pide confirmación, cierra el
 programa a la fuerza y borra el progreso del día. Tu configuración se
 conserva.
 
 **Quieres ver el error concreto.**
-Abre `jornada.bat` con el Bloc de notas, cambia `pythonw` por `python` en las
-dos líneas donde aparece y guárdalo. Al ejecutarlo verás una ventana negra con
-el mensaje. Cuando termines, déjalo como estaba.
+Con el código, abre una consola en la carpeta de BarraJ y ejecuta
+`python -m barraj`. Si algo falla, el mensaje sale ahí.
 
 ---
 
 ## Tus datos
 
-Todo se queda en tu equipo, en `%APPDATA%\barra_jornada\`:
+Todo se queda en tu equipo, en `%APPDATA%\BarraJ\`:
 
 | Fichero | Qué guarda | Cuándo se borra |
 |---|---|---|
 | `preferencias.json` | Tu configuración recordada | Nunca, salvo que lo borres tú |
 | `estado.json` | El progreso de hoy | Con *Terminar*, o al cerrarse sola al final del día; al día siguiente ya no se usa |
 
-Se escriben de forma segura: un apagado brusco no los deja a medias.
+Se escriben de forma segura: un apagado brusco no los deja a medias. Si editas
+`preferencias.json` a mano, los cambios se aplican al momento.
+
+Si vienes de la 2.x, la carpeta antigua, `%APPDATA%\barra_jornada\`, se queda
+como respaldo. Puedes borrarla cuando quieras.
 
 ---
 
@@ -383,7 +429,8 @@ Se escriben de forma segura: un apagado brusco no los deja a medias.
 
 | Versión | Fecha | Lo principal |
 |---------|-------|--------------|
-| **2.1.1** | 2026-12-04 | La sacudida cierra al instante con un zigzag corto · [notas](docs/notas-de-version/2.1.1.md) |
+| **3.0.0** | 2026-12-07 | `BarraJ.exe`, inicio con Windows, empezar sola, nombre único · [notas](docs/notas-de-version/3.0.0.md) |
+| 2.1.1 | 2026-12-04 | La sacudida cierra al instante con un zigzag corto · [notas](docs/notas-de-version/2.1.1.md) |
 | 2.1.0 | 2026-11-19 | Avisos junto al cursor, cierre con sacudida, saltos con preaviso, recta final · [notas](docs/notas-de-version/2.1.0.md) |
 | 2.0.0 | 2026-11-18 | Avisos de hito, avance por saltos, estilos de color, temas, celebraciones · [notas](docs/notas-de-version/2.0.0.md) |
 | 1.2.1 | 2026-11-05 | Arreglo del lanzador y requisitos en el README |

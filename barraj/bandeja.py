@@ -1,0 +1,88 @@
+"""Icono de la bandeja y su menú (pystray)."""
+
+import threading
+from typing import TYPE_CHECKING
+
+import pystray
+from PIL import Image, ImageDraw
+
+from .textos import tx
+from .version import NOMBRE_APP, VERSION
+
+if TYPE_CHECKING:
+    from .barra import BarraJ
+
+
+class Bandeja:
+    """
+    pystray vive en su propio hilo: ninguna acción del menú toca Tk
+    directamente, todas pasan por `root.after`.
+    """
+
+    def __init__(self, app: "BarraJ") -> None:
+        self.app = app
+        menu = pystray.Menu(
+            pystray.MenuItem(
+                tx("bandeja.cambiar_modo"), self._accion(app.alternar_modo),
+                default=lambda _item: not app.en_espera,
+                enabled=lambda _item: not app.en_espera,
+            ),
+            pystray.MenuItem(
+                tx("bandeja.configurar"), self._accion(app.pedir_configuracion),
+                default=lambda _item: app.en_espera,
+            ),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(
+                tx("bandeja.probar_celebracion"),
+                self._accion(lambda: app.lanzar_celebracion(app.cfg, lambda: None)),
+            ),
+            pystray.MenuItem(
+                tx("bandeja.silenciar"), self._accion(app.alternar_silencio),
+                checked=lambda _item: app.jornada.silenciado,
+                enabled=lambda _item: not app.en_espera,
+            ),
+            pystray.MenuItem(
+                tx("bandeja.deshacer_descanso"), self._accion(app.deshacer_descanso_auto),
+                enabled=lambda _item: app.jornada.descanso_auto is not None,
+            ),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(tx("bandeja.terminar"), self._accion(app.terminar)),
+        )
+        self.icono = pystray.Icon("BarraJ", self._imagen(), f"{NOMBRE_APP} {VERSION}", menu)
+        threading.Thread(target=self.icono.run, daemon=True).start()
+
+    def _accion(self, funcion):
+        def manejador(*_args) -> None:
+            self.app.root.after(0, funcion)
+        return manejador
+
+    def _imagen(self) -> Image.Image:
+        cfg = self.app.cfg
+        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        if self.app.en_horas_extra():
+            d.ellipse((6, 6, 58, 58), fill=cfg["color_extra"])
+            return img
+        estilo = cfg[f"estilo_{self.app.modo}"]
+        d.ellipse((6, 6, 58, 58), fill=estilo["c1"])
+        if estilo["tipo"] != "plano":
+            d.pieslice((6, 6, 58, 58), -90, 90, fill=estilo["c2"])
+        return img
+
+    def actualizar_icono(self) -> None:
+        try:
+            self.icono.icon = self._imagen()
+        except Exception:
+            pass
+
+    def actualizar_menu(self) -> None:
+        try:
+            self.icono.update_menu()
+        except Exception:
+            pass
+
+    def parar(self) -> None:
+        try:
+            self.icono.stop()
+        except Exception:
+            pass

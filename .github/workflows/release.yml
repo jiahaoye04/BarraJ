@@ -1,0 +1,55 @@
+# Al publicar una release, compila BarraJ.exe y lo adjunta como
+# BarraJ-X.Y.Z-windows.zip. A mano (Actions → Ejecutable → Run workflow) solo
+# compila: el .zip queda como artefacto para probarlo antes de publicar.
+name: Ejecutable
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    permissions:
+      contents: write         # adjuntar el .zip a la release
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -r empaquetado/requirements.txt
+
+      - name: La etiqueta y VERSION coinciden
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          ETIQUETA: ${{ github.event.release.tag_name }}
+        run: |
+          version="v$(python -c 'from barraj.version import VERSION; print(VERSION)')"
+          if [ "$ETIQUETA" != "$version" ]; then
+            echo "::error::La etiqueta es $ETIQUETA y el código dice $version"
+            exit 1
+          fi
+
+      - run: python -m unittest
+      - run: python empaquetado/compilar.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BarraJ-windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Adjuntar a la release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ETIQUETA: ${{ github.event.release.tag_name }}
+        run: gh release upload "$ETIQUETA" dist/*.zip --clobber

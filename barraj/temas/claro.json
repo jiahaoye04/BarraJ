@@ -1,0 +1,23 @@
+{
+  "nombre": "Claro",
+  "base": "claro",
+  "tokens": {
+    "fondo": "#f3f3f3",
+    "superficie": "#ffffff",
+    "tarjeta": "#ffffff",
+    "texto": "#1b1b1b",
+    "texto_tenue": "#8a8a8a",
+    "borde": "#c9c9c9",
+    "boton": "#e4e4e4",
+    "boton_activo": "#d4d4d4",
+    "acento": "#0b63ce",
+    "acento_texto": "#ffffff",
+    "error": "#c0392b",
+    "tooltip_fondo": "#ffffff",
+    "tooltip_texto": "#1b1b1b",
+    "burbuja_fondo": "#d9fdd3",
+    "burbuja_texto": "#111b21",
+    "burbuja_borde": "#b4d9ad",
+    "barra_fondo": "#cfcfcf"
+  }
+}

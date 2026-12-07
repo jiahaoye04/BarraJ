@@ -1,0 +1,1143 @@
+"""La aplicación: la ventana de la barra, su bucle y todo lo que la acompaña."""
+
+import copy
+import json
+import math
+import os
+import random
+import sys
+import time
+import tkinter as tk
+from datetime import date, datetime, timedelta
+
+from PIL import ImageTk
+
+from . import estado, inicio_windows, rutas, tiempo, winapi
+from .animacion import (
+    BRILLO_ATAQUE, BRILLO_CAIDA, BRILLO_MANTENER, duracion_salto, envolvente_brillo, respiracion,
+    suavizar_salida,
+)
+from .bandeja import Bandeja
+from .burbujas import Burbuja, GestorBurbujas
+from .celebraciones import CelebracionEmojis, CelebracionImagen, CelebracionTexto
+from .color import estilo_para_tema
+from .config import VigiaPreferencias, cargar_preferencias, guardar_preferencias
+from .dialogo import DialogoConfiguracion
+from .emojis import separar_emojis
+from .estado import Jornada
+from .pintor import BRILLO_ANCHO, ESTELA_SALTO, PintorBarra, recortar_segmentos
+from .temas import INTERVALO_TEMA_S, TEMAS, fondo_barra, tema_efectivo_app, tema_efectivo_barra
+from .textos import tx
+from .tiempo import clave_hito, curva_recomendada, formatear_corto, parsear_hhmm
+from .ventanas import FUENTE
+from .version import VERSION
+from .winapi import (
+    aplicar_estilos, area_monitor, area_trabajo, dpi_ventana, forzar_topmost, hwnd_de,
+    menu_contextual_abierto, pantalla_ocupada, posicion_cursor, rect_ventana, segundos_inactivo,
+    tamano_pantalla,
+)
+
+# False -> pegada al borde superior de la barra de tareas (recomendado).
+PEGADA_AL_BORDE_FISICO = False
+
+# Revelado automático
+SEGUNDOS_ESPERA = 0.05
+SEGUNDOS_PERMANENCIA = 5.0
+ZONA_DETECCION = 3
+PASO_ANIMACION_MS = 25
+
+APARICION_PREVIA_S = 2.0            # "Aparecer con cada salto": margen antes del preaviso
+
+# Intervalos
+INTERVALO_LOGICA_MS = 1000
+INTERVALO_ANIMACION_MS = 33         # ~30 fps con brillo activo
+INTERVALO_MOVIMIENTO_MS = 50        # ~20 fps si solo se mueve el degradado
+INTERVALO_HOVER_MS = 100
+INTERVALO_TOPMOST_MS = 500
+
+
+class BarraJ:
+    def __init__(self, con_windows: bool = False, llamada: winapi.Llamada | None = None) -> None:
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self._calcular_geometria()
+
+        self.vigia = VigiaPreferencias()     # antes de leer: no se pierde ningún cambio
+        self.preferencias = cargar_preferencias()
+        self.cfg = copy.deepcopy(self.preferencias)
+        self.jornada = Jornada()
+        self._ignorar_inactividad = False
+        self._dialogo_abierto = False
+        self._celebracion_pendiente = False
+        self._avisado_sin_guardar = False
+
+        # En espera: sin jornada y sin barra, solo el icono, hasta el día nuevo
+        self.en_espera = False
+        self._dia_cerrado: date | None = None   # None = se puede empezar ya
+        self._ultima_actividad = datetime.now()
+        self._llamada = llamada
+
+        self.tema_ui = tema_efectivo_app(self.cfg)
+        self.tema_barra = tema_efectivo_barra(self.cfg)
+        self._ultimo_chequeo_tema = time.monotonic()
+
+        # Pintado
+        self.pintor = PintorBarra()
+        self.segmentos: list = []
+        self.px_borde = 0                   # punta VISIBLE
+        self.px_real = 0                    # punta según el tiempo real
+        self.px_visible: float | None = None
+        self._salto: dict | None = None     # deslizamiento en curso
+        self._ultima_suelta = time.monotonic()
+        self.marcas: list[int] = []
+        self.progreso_real = 0.0
+        self._foto = None
+        self._render_id = None
+
+        # Revelado
+        self.altura_visible = 0
+        self.desde_cuando_encima: float | None = None
+        self.ocultar_a_partir_de: float | None = None
+        self.animacion_id = None
+        self.forzar_hasta = 0.0
+        self._venia_forzada = False
+        self.proximo_asomo: float | None = None
+        self.tooltip_visible = False
+
+        # Brillo
+        self.pulso_inicio: float | None = None
+        self.pulso_base = 0.0
+        self.pulso_mantener = BRILLO_MANTENER
+        self.pulso_preaviso = 0.0           # s de "respiración" antes de saltar
+        self._destello_pendiente = False    # esperando a que la barra aparezca
+        self._recta_final_iniciada = False
+        self.diagnostico_activo = os.path.exists(rutas.diagnostico_on())
+        self._ultimo_px = -1
+        self._umbral_px: int | None = None
+        self._proximo_brillo: float | None = None
+
+        self.bandeja: Bandeja | None = None
+        self.burbujas = GestorBurbujas(self)
+
+        if not self._cargar_estado():
+            if con_windows:
+                # Windows puede abrirla con la sesión aún bloqueada (reinicio
+                # nocturno por actualizaciones): se espera a que haya alguien.
+                self.en_espera = True
+                if self.jornada.cerrada:        # reinicio con el día ya hecho
+                    self._dia_cerrado = self._ultima_actividad.date()
+                self.jornada = Jornada()
+            else:
+                self.jornada = Jornada()
+                if not self.pedir_configuracion():
+                    sys.exit(0)
+
+        self._resolver_curva()
+        self._actualizar_temas(forzar=True)
+        self._construir_barra()
+        self._construir_tooltip()
+        self.bandeja = Bandeja(self)
+        self._aplicar_visibilidad()
+        self._programar_asomo()
+        self._sincronizar_hitos()
+        self._recalcular()
+
+        self._bucle_logica()
+        self._despertar_render()            # arranca el bucle de pintado (uno solo)
+        self._bucle_hover()
+        self._bucle_topmost()
+
+    # ------------------------------------------------------------ geometría
+    def _calcular_geometria(self) -> None:
+        if PEGADA_AL_BORDE_FISICO:
+            self.x = 0
+            self.ancho, self.base_y = tamano_pantalla()
+        else:
+            r = area_trabajo()
+            self.x = r.left
+            self.ancho = r.right - r.left
+            self.base_y = r.bottom
+
+    @property
+    def objetivo(self) -> float:
+        """Segundos de trabajo efectivo de la jornada."""
+        return self.cfg["duracion_min"] * 60.0
+
+    @property
+    def modo(self) -> str:
+        return self.jornada.modo
+
+    @property
+    def altura(self) -> int:
+        return self.cfg["altura"]
+
+    def _resolver_curva(self) -> None:
+        if self.cfg["curva"] is None:
+            self.cfg["curva"] = curva_recomendada(self.cfg["duracion_min"])
+
+    def en_horas_extra(self) -> bool:
+        return self.jornada.completada and self.cfg["al_completar"] == "extra"
+
+    def _saltos_configurados(self) -> bool:
+        c = self.cfg
+        return (
+            c["saltos"] and c["brillo"] and c["brillo_modo"] != "continuo"
+            and not self.en_horas_extra()
+        )
+
+    def _en_recta_final(self) -> bool:
+        if self.jornada.inicio is None:
+            return False
+        return tiempo.en_recta_final(self._trabajo_restante(), self.cfg["recta_final_min"])
+
+    def _saltos_activos(self) -> bool:
+        return self._saltos_configurados() and not self._en_recta_final()
+
+    # ---------------------------------------------------------------- estado
+    def _cargar_estado(self) -> bool:
+        leido = estado.cargar(self.preferencias, datetime.now().date())
+        if leido is None:
+            return False
+        if leido[0].cerrada:
+            self.jornada = leido[0]
+            return False
+        self.jornada, self.cfg = leido
+        if self.jornada.completada and self.cfg["al_completar"] == "cerrar":
+            self._celebracion_pendiente = True
+        return True
+
+    def _guardar_estado(self) -> None:
+        if self.jornada.inicio is not None:
+            self._comprobar_guardado(estado.guardar(self.jornada, self.cfg))
+
+    def _comprobar_guardado(self, guardado: bool) -> None:
+        """Si el disco falla, se avisa una vez; al recuperarse, vuelve a avisar."""
+        if not guardado and not self._avisado_sin_guardar:
+            self._avisar(tx("aviso.no_guardado"), respetar=False)
+        self._avisado_sin_guardar = not guardado
+
+    # --------------------------------------------------------- configuración
+    def pedir_configuracion(self, hora: datetime | None = None) -> bool:
+        if self._dialogo_abierto:
+            return False
+        self._dialogo_abierto = True
+        inicio_def = (self.jornada.inicio or hora or datetime.now()).strftime("%H:%M")
+        con_windows = inicio_windows.activado()
+        previa = copy.deepcopy(self.cfg)
+        cfg_dialogo = copy.deepcopy(self.cfg)
+        if cfg_dialogo["curva"] is None:
+            cfg_dialogo["curva"] = curva_recomendada(cfg_dialogo["duracion_min"])
+
+        dialogo = DialogoConfiguracion(
+            self.root, inicio_def, cfg_dialogo,
+            al_previsualizar=self._previsualizar,
+            al_probar_celebracion=self._probar_celebracion,
+            al_probar_aviso=self._probar_aviso,
+            con_windows=con_windows,
+        )
+        self.root.wait_window(dialogo)
+        self._dialogo_abierto = False
+
+        if dialogo.resultado is None:
+            self.cfg = previa
+            self._config_cambiada()
+            return False
+
+        texto_inicio, nueva, recordar = dialogo.resultado
+        hi, mi = parsear_hhmm(texto_inicio)
+        self.cfg = nueva
+        if recordar:
+            self._comprobar_guardado(guardar_preferencias(self.cfg))
+            self.preferencias = copy.deepcopy(self.cfg)
+        elif nueva["empezar_sola"] != self.preferencias["empezar_sola"]:
+            # Solo tiene sentido para otros días: se recuerda siempre.
+            self.preferencias["empezar_sola"] = nueva["empezar_sola"]
+            self._comprobar_guardado(guardar_preferencias(self.preferencias))
+        if dialogo.con_windows != con_windows and not inicio_windows.fijar(dialogo.con_windows):
+            self._avisar(tx("aviso.sin_inicio_windows"), respetar=False)
+
+        # Al corregir una jornada que empezó ayer, la hora es de ayer.
+        dia = self.jornada.inicio or datetime.now()
+        self.jornada.fijar_inicio(dia.replace(hour=hi, minute=mi, second=0, microsecond=0))
+        self._salir_de_espera()
+        self._jornada_cambiada()
+        return True
+
+    # -------------------------------------------------------------- día nuevo
+    def _esperar_dia_nuevo(self, dia: date | None) -> None:
+        """Deja la jornada y se queda en la bandeja, sin barra."""
+        self.jornada = Jornada()
+        self.cfg = copy.deepcopy(self.preferencias)     # lo de «solo hoy» acaba aquí
+        self._resolver_curva()
+        self.en_espera = True
+        self._dia_cerrado = dia
+        self._celebracion_pendiente = False
+        self._ignorar_inactividad = False
+        self.px_visible = None
+        self._salto = None
+        self.pulso_inicio = None
+        self.tooltip.withdraw()
+        self.tooltip_visible = False
+        self._config_cambiada()
+
+    def _salir_de_espera(self) -> None:
+        if not self.en_espera:
+            return
+        self.en_espera = False
+        self._calcular_geometria()          # de un día a otro pueden cambiar las pantallas
+        self.lienzo.configure(width=self.ancho)
+
+    def _gestionar_espera(self, ahora: datetime) -> None:
+        llamada = self._llamada is not None and self._llamada.recibida()
+        if self._dialogo_abierto:
+            return
+        if llamada:
+            self.root.after(0, self.pedir_configuracion)
+            return
+        if self._dia_cerrado and tiempo.ha_pasado_la_noche(
+            self._dia_cerrado, ahora, self._ultima_actividad
+        ):
+            self._dia_cerrado = None
+        if segundos_inactivo() >= 3 or winapi.sesion_bloqueada():
+            return
+        self._ultima_actividad = ahora
+        if self._dia_cerrado is None and ahora.hour >= tiempo.HORA_MINIMA_AUTO:
+            self._dia_cerrado = ahora.date()            # se ofrece una vez al día
+            self.root.after(0, self._empezar_dia)
+
+    def _empezar_dia(self) -> None:
+        hora = tiempo.hora_de_empezar(datetime.now(), winapi.hora_inicio_sesion())
+        if not self.cfg["empezar_sola"]:
+            self.pedir_configuracion(hora)
+            return
+        self.jornada.fijar_inicio(hora)
+        self._salir_de_espera()
+        self._jornada_cambiada()
+        self._avisar(tx("aviso.empezada", hora=hora.strftime("%H:%M")))
+
+    def _jornada_cambiada(self) -> None:
+        """Tras cambiar la configuración del día: la aplica y la guarda."""
+        # Si se alarga la jornada después de completarla, vuelve a estar en curso.
+        if self.jornada.completada and self._trabajo_restante() > 0:
+            self.jornada.completada = False
+            self._celebracion_pendiente = False
+        self._sincronizar_hitos()
+        self._guardar_estado()
+        self._config_cambiada()
+
+    def _recargar_preferencias(self) -> None:
+        """
+        Aplica los cambios hechos en `preferencias.json` sin reiniciar. Solo
+        las claves que han cambiado: lo ajustado «solo para hoy» se respeta.
+        """
+        if self._dialogo_abierto:
+            return                          # al cerrarlo se volverá a mirar
+        cambios = self.vigia.cambios(self.preferencias)
+        if not cambios:
+            return
+        self.preferencias.update(copy.deepcopy(cambios))
+        self.cfg.update(copy.deepcopy(cambios))
+        self._resolver_curva()
+        self._jornada_cambiada()
+
+    def _previsualizar(self, visual: dict) -> None:
+        """Cambios en vivo mientras el diálogo está abierto."""
+        self.cfg.update(copy.deepcopy(visual))
+        self._aplicar_cambios_visuales()
+
+    def _aplicar_cambios_visuales(self) -> None:
+        self.pintor.limpiar()
+        self._actualizar_temas(forzar=True)
+        if hasattr(self, "lienzo"):
+            self.lienzo.configure(height=self.altura)
+            if self.altura_visible > 0 and self.animacion_id is None:
+                self._fijar_altura(self.altura)
+            self._recalcular()
+            self._despertar_render()
+        self._actualizar_icono()
+
+    def _config_cambiada(self) -> None:
+        self._aplicar_cambios_visuales()
+        if hasattr(self, "lienzo"):
+            self._aplicar_visibilidad()
+        self._programar_asomo()
+        self._reiniciar_brillo()
+        self._actualizar_menu()
+
+    def _probar_celebracion(self, cfg: dict) -> None:
+        self.lanzar_celebracion(cfg, lambda: None)
+
+    def _probar_aviso(self, cfg: dict) -> None:
+        self.cfg["aviso_posicion"] = cfg["aviso_posicion"]
+        self.cfg["aviso_segundos"] = cfg["aviso_segundos"]
+        mensaje = cfg["hitos"][0]["mensaje"] if cfg["hitos"] else tx("aviso.prueba")
+        self.burbujas.encolar(
+            self._formatear_mensaje(mensaje), urgente=True, respetar_no_molestar=False
+        )
+
+    # ----------------------------------------------------------------- temas
+    def _actualizar_temas(self, forzar: bool = False) -> None:
+        ahora = time.monotonic()
+        if not forzar and ahora - self._ultimo_chequeo_tema < INTERVALO_TEMA_S:
+            return
+        self._ultimo_chequeo_tema = ahora
+        ui, barra = tema_efectivo_app(self.cfg), tema_efectivo_barra(self.cfg)
+        if not forzar and (ui, barra) == (self.tema_ui, self.tema_barra):
+            return
+        self.tema_ui, self.tema_barra = ui, barra
+        self.pintor.limpiar()
+        if hasattr(self, "lienzo"):
+            self.lienzo.configure(bg=fondo_barra(barra))
+            self._recalcular()
+            self._despertar_render()
+        if hasattr(self, "etiqueta"):
+            self._estilizar_tooltip()
+
+    def _estilo_render(self, modo: str) -> dict:
+        return estilo_para_tema(
+            self.cfg[f"estilo_{modo}"], self.tema_barra, self.cfg["atenuacion"]
+        )
+
+    def _estilo_extra(self) -> dict:
+        c = self.cfg["color_extra"]
+        return estilo_para_tema(
+            {"tipo": "plano", "c1": c, "c2": c}, self.tema_barra, self.cfg["atenuacion"]
+        )
+
+    # ----------------------------------------------------------------- barra
+    def _construir_barra(self) -> None:
+        self.ventana = tk.Toplevel(self.root)
+        self.ventana.overrideredirect(True)
+        self.ventana.attributes("-topmost", True)
+        self.ventana.geometry(
+            f"{self.ancho}x{self.altura}+{self.x}+{self.base_y - self.altura}"
+        )
+        self.lienzo = tk.Canvas(
+            self.ventana, width=self.ancho, height=self.altura,
+            bg=fondo_barra(self.tema_barra), highlightthickness=0, bd=0,
+        )
+        self.lienzo.pack(fill="both", expand=True)
+        self._item_barra = self.lienzo.create_image(0, 0, anchor="nw")
+        self.ventana.update_idletasks()
+        self.hwnd_barra = hwnd_de(self.ventana)
+        aplicar_estilos(self.hwnd_barra, click_through=True)
+        forzar_topmost(self.hwnd_barra)
+        self.altura_visible = self.altura
+
+    def _fijar_altura(self, altura: int) -> None:
+        """Ajusta cuánta barra asoma por el borde inferior (0 = oculta)."""
+        altura = max(0, min(self.altura, altura))
+        self.altura_visible = altura
+        if altura == 0:
+            try:
+                self.ventana.withdraw()
+            except tk.TclError:
+                pass
+            return
+        try:
+            self.ventana.deiconify()
+            self.ventana.geometry(f"{self.ancho}x{altura}+{self.x}+{self.base_y - altura}")
+        except tk.TclError:
+            return
+        forzar_topmost(self.hwnd_barra)
+        self._despertar_render()
+
+    def _animar_altura(self, destino: int) -> None:
+        if self.animacion_id is not None:
+            try:
+                self.root.after_cancel(self.animacion_id)
+            except (tk.TclError, ValueError):
+                pass
+            self.animacion_id = None
+
+        def paso() -> None:
+            if self.altura_visible == destino:
+                self.animacion_id = None
+                return
+            avance = 1 if destino > self.altura_visible else -1
+            self._fijar_altura(self.altura_visible + avance)
+            self.animacion_id = self.root.after(PASO_ANIMACION_MS, paso)
+
+        paso()
+
+    def _aplicar_visibilidad(self) -> None:
+        if not hasattr(self, "ventana"):
+            return
+        self.desde_cuando_encima = None
+        self.ocultar_a_partir_de = None
+        self.forzar_hasta = 0.0
+        self._venia_forzada = False
+        if self.animacion_id is not None:
+            try:
+                self.root.after_cancel(self.animacion_id)
+            except (tk.TclError, ValueError):
+                pass
+            self.animacion_id = None
+        visible = self.cfg["visibilidad"] == "siempre" and not self.en_espera
+        self._fijar_altura(self.altura if visible else 0)
+
+    def asomar(self, segundos: float) -> None:
+        """Muestra la barra un rato aunque esté en modo oculto."""
+        if self.cfg["visibilidad"] == "siempre":
+            return
+        self.forzar_hasta = max(self.forzar_hasta, time.monotonic() + segundos)
+
+    def _programar_asomo(self) -> None:
+        if self.cfg["visibilidad"] == "asomar":
+            self.proximo_asomo = time.monotonic() + self.cfg["asomar_cada_min"] * 60
+        else:
+            self.proximo_asomo = None
+
+    def _gestionar_asomo(self) -> None:
+        if self.proximo_asomo is not None and time.monotonic() >= self.proximo_asomo:
+            self.asomar(self.cfg["asomar_seg"])
+            self.root.after(200, self._disparar_brillo)
+            self._programar_asomo()
+
+    def punta_en_pantalla(self) -> tuple[int, int]:
+        """
+        Centro del último píxel pintado de la barra, en coordenadas de pantalla.
+        Se mide con el rectángulo REAL de la ventana de la barra que da Windows,
+        no con la geometría que le pedimos, por si el escalado la desplaza.
+        """
+        x0, y0, ancho_real = self.x, self.base_y - self.altura, self.ancho
+        if hasattr(self, "hwnd_barra") and self.altura_visible > 0:
+            rect = rect_ventana(self.hwnd_barra)
+            if rect:
+                x0, ancho_real = rect[0], rect[2] - rect[0]
+                y0 = rect[3] - self.altura
+        escala = ancho_real / self.ancho if self.ancho else 1.0
+        punta = max(0.0, min(self.ancho - 0.5, self.px_borde - 0.5))
+        # floor, no round: round() de Python redondea al par (376,5 -> 376 pero
+        # 383,5 -> 384) y el mismo píxel caería a un lado u otro según la posición.
+        return int(math.floor(x0 + punta * escala)), y0 - 2
+
+    def limites_barra(self, _x: int = 0, _y: int = 0) -> tuple[int, int, int, int]:
+        _, arriba, _, _ = area_monitor(self.x + 1, self.base_y - 1)
+        return self.x, arriba, self.x + self.ancho, self.base_y
+
+    # -------------------------------------------------------------- progreso
+    def _trabajo_restante(self) -> float:
+        return self.objetivo - self.jornada.trabajado(datetime.now())
+
+    def _recalcular(self) -> None:
+        """Segmentos de color, punta y marcas. Se llama una vez por segundo."""
+        if self.jornada.inicio is None:
+            return
+        ahora = datetime.now()
+        objetivo = self.objetivo
+        trabajado = self.jornada.trabajado(ahora)
+        self.progreso_real = max(0.0, min(1.0, trabajado / objetivo)) if objetivo else 0.0
+
+        if self.en_horas_extra():
+            self.segmentos = [(0, self.ancho, self._estilo_extra())]
+            self.px_borde = self.px_real = self.ancho
+            self.px_visible = float(self.ancho)
+            self._salto = None
+            self.marcas = []
+            return
+
+        exp = tiempo.exponente(self.cfg["progreso"], self.cfg["curva"])
+        datos = (self.jornada.inicio, self.jornada.tramos, objetivo, exp, self.ancho, ahora)
+        segmentos, px_borde = tiempo.calcular_segmentos(*datos)
+        self.segmentos = [(x0, x1, self._estilo_render(modo)) for x0, x1, modo in segmentos]
+        self.px_real = px_borde
+        if self.px_visible is None or not self._saltos_configurados():
+            self.px_visible = float(px_borde)       # sin saltos: sigue al tiempo real
+            self._salto = None
+            self._recta_final_iniciada = False
+        elif self._en_recta_final():
+            # Recta final: un último salto suelta lo acumulado y, a partir de
+            # ahí, la barra avanza de forma continua hasta el final.
+            ocupado = self._salto is not None or self._destello_pendiente
+            if ocupado:
+                self.px_visible = min(self.px_visible, float(px_borde))
+            elif not self._recta_final_iniciada and self.px_visible < px_borde - 0.5:
+                self._recta_final_iniciada = True
+                self.px_visible = min(self.px_visible, float(px_borde))
+                self.root.after(0, lambda: self._iniciar_destello(final=True))
+            else:
+                self._recta_final_iniciada = True
+                self.px_visible = float(px_borde)
+        else:
+            self._recta_final_iniciada = False
+            # La punta visible nunca va por delante de la real (p. ej. tras
+            # cambiar la hora de inicio o la duración).
+            self.px_visible = min(self.px_visible, float(px_borde))
+        self.px_borde = int(round(self.px_visible))
+
+        self.marcas = tiempo.calcular_marcas(*datos) if self.cfg["marcas_hora"] else []
+
+    # ---------------------------------------------------------------- render
+    def _bucle_render(self) -> None:
+        self._render_id = None
+        espera = INTERVALO_LOGICA_MS
+        try:
+            if self.altura_visible > 0:
+                espera = self._pintar()
+        finally:
+            self._render_id = self.root.after(espera, self._bucle_render)
+
+    def _despertar_render(self) -> None:
+        if not hasattr(self, "lienzo"):
+            return
+        if self._render_id is not None:
+            try:
+                self.root.after_cancel(self._render_id)
+            except (tk.TclError, ValueError):
+                pass
+        self._render_id = self.root.after(0, self._bucle_render)
+
+    def _avanzar_salto(self, ahora: float) -> None:
+        if self._salto is None:
+            return
+        if ahora < self._salto["inicio"]:
+            return                          # preaviso: la cabeza brilla, la barra espera
+        u = (ahora - self._salto["inicio"]) / self._salto["duracion"]
+        if u >= 1.0:
+            self.px_visible = float(self.px_real)
+            self._salto = None
+        else:
+            p0 = self._salto["desde"]
+            self.px_visible = p0 + (self.px_real - p0) * suavizar_salida(u)
+        self.px_borde = int(round(self.px_visible))
+
+    def _pintar(self) -> int:
+        """Pinta un frame y devuelve cuántos ms esperar hasta el siguiente."""
+        ahora = time.monotonic()
+        self._avanzar_salto(ahora)
+        brillo = self._intensidad_brillo(ahora)
+        segmentos = self.segmentos
+        if self.px_borde < self.px_real:
+            segmentos = recortar_segmentos(segmentos, self.px_borde)
+        estela = int(BRILLO_ANCHO * ESTELA_SALTO) if self._salto is not None else BRILLO_ANCHO
+        img = self.pintor.pintar(
+            self.ancho, self.altura, fondo_barra(self.tema_barra), segmentos,
+            self.progreso_real, ahora, brillo, self.px_borde, self.marcas, estela,
+        )
+        self._foto = ImageTk.PhotoImage(img)
+        self.lienzo.itemconfigure(self._item_barra, image=self._foto)
+        if self.pulso_inicio is not None or self._salto is not None:
+            return INTERVALO_ANIMACION_MS
+        if any(s[2]["tipo"] == "movimiento" for s in self.segmentos):
+            return INTERVALO_MOVIMIENTO_MS
+        return INTERVALO_LOGICA_MS
+
+    # ---------------------------------------------------------------- brillo
+    def _reiniciar_brillo(self) -> None:
+        self._ultimo_px = -1
+        self._umbral_px = None
+        self._proximo_brillo = None
+        self._ultima_suelta = time.monotonic()
+
+    def _intensidad_brillo(self, ahora: float) -> float:
+        if self.pulso_inicio is None:
+            return 0.0
+        s = ahora - self.pulso_inicio
+        if s >= BRILLO_ATAQUE + self.pulso_mantener + BRILLO_CAIDA:
+            self.pulso_inicio = None
+            return 0.0
+        return envolvente_brillo(s, self.pulso_base, self.pulso_mantener) * respiracion(
+            s, self.pulso_preaviso
+        )
+
+    def _soltar_acumulado(self, ahora: float) -> tuple[float, float]:
+        """
+        Avance por saltos: programa el salto hasta la punta real tras el
+        preaviso. Devuelve (preaviso, duración del salto); (0, 0) si no hay
+        nada que soltar.
+        """
+        if not self._saltos_configurados() or self.px_visible is None:
+            return 0.0, 0.0
+        acumulado = ahora - self._ultima_suelta
+        self._ultima_suelta = ahora
+        # Cualquier destello reinicia el ciclo, sea periódico, de hito o al asomar.
+        modo = self.cfg["brillo_modo"]
+        if modo == "pixeles":
+            self._umbral_px = self.px_real + random.randint(
+                self.cfg["brillo_px_min"], self.cfg["brillo_px_max"]
+            )
+        elif modo == "minutos":
+            self._proximo_brillo = ahora + random.uniform(
+                self.cfg["brillo_min_min"], self.cfg["brillo_min_max"]
+            ) * 60
+        if self.px_real - self.px_visible < 0.5:
+            return 0.0, 0.0
+        preaviso = float(self.cfg["preaviso_s"])
+        duracion = duracion_salto(acumulado)
+        self._salto = {
+            "inicio": ahora + preaviso, "desde": self.px_visible, "duracion": duracion,
+        }
+        return preaviso, duracion
+
+    def _disparar_brillo(self) -> None:
+        if not self.cfg["brillo"] or self.en_horas_extra():
+            return
+        if self._salto is not None:
+            return                      # ya hay un salto en marcha
+        ahora = time.monotonic()
+        preaviso, duracion = self._soltar_acumulado(ahora)
+        if duracion == 0.0 and (
+            self.pulso_inicio is not None and ahora - self.pulso_inicio < BRILLO_ATAQUE
+        ):
+            return                      # ya está encendiéndose
+        # Si había un pulso apagándose, el nuevo arranca desde su intensidad.
+        self.pulso_base = self._intensidad_brillo(ahora)
+        self.pulso_inicio = ahora
+        # Secuencia de un salto: preaviso (respira) -> salto -> apagado. La
+        # cabeza sigue encendida hasta que la punta llega a su sitio.
+        self.pulso_preaviso = preaviso if duracion else 0.0
+        if duracion:
+            self.pulso_mantener = max(
+                BRILLO_MANTENER, preaviso + duracion - BRILLO_ATAQUE + 0.15
+            )
+        else:
+            self.pulso_mantener = BRILLO_MANTENER
+        self._despertar_render()
+
+    def _iniciar_destello(self, final: bool = False) -> None:
+        """
+        Punto de entrada de todo destello. Con «Aparecer con cada salto» y la
+        barra oculta, primero la hace aparecer y espera unos segundos para
+        que dé tiempo a mirar; después, preaviso, salto y apagado.
+        """
+        if self._destello_pendiente:
+            return
+        aparecer = (
+            self.cfg["visibilidad"] == "salto"
+            and self._saltos_configurados()
+            and (final or not self._en_recta_final())
+            and self._salto is None
+            and self.px_visible is not None
+            and self.px_real - self.px_visible >= 0.5
+            and self.altura_visible < self.altura
+        )
+        if not aparecer:
+            self._disparar_brillo()
+            return
+        acumulado = time.monotonic() - self._ultima_suelta + APARICION_PREVIA_S
+        total = (
+            APARICION_PREVIA_S + self.cfg["preaviso_s"] + duracion_salto(acumulado)
+            + BRILLO_CAIDA
+        )
+        self.asomar(total)
+        self._destello_pendiente = True
+
+        def lanzar() -> None:
+            self._destello_pendiente = False
+            self._disparar_brillo()
+
+        self.root.after(int(APARICION_PREVIA_S * 1000), lanzar)
+
+    def _gestionar_brillo(self) -> None:
+        if not self.cfg["brillo"] or self.en_horas_extra():
+            return
+        px = self.px_borde
+        modo = self.cfg["brillo_modo"]
+        if self._saltos_activos():
+            px = self.px_real               # el ciclo cuenta el avance retenido
+        if modo == "continuo":
+            if 0 <= self._ultimo_px < px:
+                self._iniciar_destello()
+            self._ultimo_px = px
+        elif modo == "pixeles":
+            salto = random.randint(self.cfg["brillo_px_min"], self.cfg["brillo_px_max"])
+            if self._umbral_px is None:
+                self._umbral_px = px + salto
+            elif px >= self._umbral_px:
+                self._iniciar_destello()
+                self._umbral_px = px + salto
+        else:
+            ahora = time.monotonic()
+            espera = random.uniform(self.cfg["brillo_min_min"], self.cfg["brillo_min_max"]) * 60
+            if self._proximo_brillo is None:
+                self._proximo_brillo = ahora + espera
+            elif ahora >= self._proximo_brillo:
+                self._iniciar_destello()
+                self._proximo_brillo = ahora + espera
+
+    # ----------------------------------------------------------------- lógica
+    def _bucle_logica(self) -> None:
+        try:
+            ahora = datetime.now()
+            self._recargar_preferencias()
+            self._actualizar_temas()
+            if self.en_espera:
+                self._gestionar_espera(ahora)
+                return
+            if tiempo.ha_pasado_la_noche(
+                self.jornada.inicio.date(), ahora, self._ultima_actividad
+            ):
+                # El equipo se suspendió con la jornada a medias: la noche no
+                # es trabajo. Se cierra la de ayer y empieza un día nuevo. Con
+                # Configurar abierto se espera a que se cierre.
+                if not self._dialogo_abierto:
+                    estado.borrar()
+                    self._esperar_dia_nuevo(None)
+                return
+            self._ultima_actividad = max(
+                self._ultima_actividad, ahora - timedelta(seconds=segundos_inactivo())
+            )
+            if self._llamada:
+                self._llamada.recibida()        # con la barra a la vista no hace falta
+            self._gestionar_inactividad(ahora)
+            self._recalcular()
+            if self.tooltip_visible:
+                self.etiqueta.configure(text=self._texto_tooltip())
+            self._gestionar_brillo()
+            self._gestionar_hitos(ahora)
+            self._gestionar_asomo()
+            self._comprobar_final()
+        finally:
+            self.root.after(INTERVALO_LOGICA_MS, self._bucle_logica)
+
+    def _comprobar_final(self) -> None:
+        if not self.jornada.completada and self._trabajo_restante() <= 0:
+            self._disparar_brillo()             # suelta lo acumulado hasta el final
+            self.jornada.completada = True
+            self._celebracion_pendiente = True
+            self._guardar_estado()
+            self._actualizar_icono()
+        if self._celebracion_pendiente and not self._dialogo_abierto:
+            if self.cfg["no_molestar"] and pantalla_ocupada():
+                return
+            self._celebracion_pendiente = False
+            self._celebrar()
+
+    # ----------------------------------------------------------- inactividad
+    def _gestionar_inactividad(self, ahora: datetime) -> None:
+        if self.jornada.inicio is None:
+            return
+        inactivo = segundos_inactivo()
+        if self._ignorar_inactividad:
+            if inactivo < 3:
+                self._ignorar_inactividad = False
+            return
+        if self.jornada.descanso_auto_activo:
+            if inactivo < 3:                    # ha vuelto
+                contado = self.jornada.acabar_descanso_auto(ahora)
+                self._guardar_estado()
+                self._actualizar_icono()
+                self._actualizar_menu()
+                self._avisar(
+                    tx("aviso.descanso_contado", tiempo=formatear_corto(contado))
+                )
+            return
+
+        if (
+            self.cfg["inactividad"]
+            and self.modo == "trabajo"
+            and not self.jornada.completada
+            and inactivo >= self.cfg["inactividad_min"] * 60
+            and self.jornada.empezar_descanso_auto(ahora, inactivo)
+        ):
+            self._guardar_estado()
+            self._actualizar_icono()
+            self._actualizar_menu()
+
+    def deshacer_descanso_auto(self) -> None:
+        if not self.jornada.descanso_auto:
+            return
+        if self.jornada.descanso_auto_activo:
+            self._ignorar_inactividad = True    # sigue inactivo: no volver a marcarlo
+        self.jornada.deshacer_descanso_auto()
+        self._guardar_estado()
+        self._recalcular()
+        self._despertar_render()
+        self._actualizar_icono()
+        self._actualizar_menu()
+        self._avisar(tx("aviso.descanso_deshecho"),
+                     respetar=False)
+
+    # ------------------------------------------------------------------ avisos
+    def _avisar(self, texto: str, respetar: bool = True) -> None:
+        self.burbujas.encolar(texto, respetar_no_molestar=respetar)
+
+    def _formatear_mensaje(self, mensaje: str) -> str:
+        variantes = [v.strip() for v in mensaje.split("|") if v.strip()]
+        texto = random.choice(variantes) if variantes else ""
+        if self.jornada.inicio is not None:
+            for clave, valor in self.jornada.datos(datetime.now(), self.objetivo).items():
+                texto = texto.replace("{" + clave + "}", valor)
+        return texto
+
+    def _hito_cumplido(self, hito: dict) -> bool:
+        return tiempo.hito_cumplido(hito, self.jornada.trabajado(datetime.now()), self.objetivo)
+
+    def _sincronizar_hitos(self) -> None:
+        """Marca como vistos, sin avisar, los hitos que ya habían pasado."""
+        if self.jornada.inicio is None:
+            return
+        for hito in self.cfg["hitos"]:
+            if self._hito_cumplido(hito):
+                self.jornada.hitos_disparados.add(clave_hito(hito))
+
+    def _gestionar_hitos(self, ahora: datetime) -> None:
+        cambios = False
+        for hito in self.cfg["hitos"]:
+            clave = clave_hito(hito)
+            if clave in self.jornada.hitos_disparados or not self._hito_cumplido(hito):
+                continue
+            self.jornada.hitos_disparados.add(clave)
+            cambios = True
+            if self.cfg["avisos"] and not self.jornada.silenciado:
+                self._avisar(self._formatear_mensaje(hito["mensaje"]))
+                self.root.after(300, self._iniciar_destello)
+
+        auto_activo = self.jornada.descanso_auto_activo
+        if self.cfg["descanso_largo"] and self.modo == "descanso" and not auto_activo:
+            desde = self.jornada.tramos[-1][0]
+            clave = desde.isoformat()
+            if (
+                clave not in self.jornada.descansos_avisados
+                and (ahora - desde).total_seconds() >= self.cfg["descanso_largo_min"] * 60
+            ):
+                self.jornada.descansos_avisados.add(clave)
+                cambios = True
+                if not self.jornada.silenciado:
+                    self._avisar(self._formatear_mensaje(self.cfg["descanso_largo_msg"]))
+        if cambios:
+            self._guardar_estado()
+
+    # ------------------------------------------------------------ diagnóstico
+    def _diagnostico(self, evento: str, datos: dict) -> None:
+        """Si existe diagnostico.on, añade una línea JSON a diagnostico.log."""
+        if not self.diagnostico_activo:
+            return
+        try:
+            linea = {"hora": datetime.now().isoformat(timespec="seconds"),
+                     "version": VERSION, "evento": evento, **datos}
+            with open(rutas.diagnostico_log(), "a", encoding="utf-8") as f:
+                f.write(json.dumps(linea, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+
+    def diagnostico_burbuja(self, burbuja: "Burbuja") -> None:
+        if not self.diagnostico_activo or not burbuja.existe():
+            return
+        datos = {
+            "dpi_modo": winapi.MODO_DPI,
+            "modo_aviso": burbuja.modo,
+            "barra_pedida": [self.x, self.base_y - self.altura, self.ancho, self.altura],
+            "px_borde": self.px_borde,
+            "px_real": self.px_real,
+            "punta_calculada": list(self.punta_en_pantalla()),
+            "cursor": list(posicion_cursor()),
+            "punta_colita": list(burbuja.punta_pantalla),
+        }
+        if hasattr(self, "hwnd_barra"):
+            datos["barra_real"] = rect_ventana(self.hwnd_barra)
+            datos["barra_dpi"] = dpi_ventana(self.hwnd_barra)
+            try:
+                datos["barra_tk"] = [self.ventana.winfo_rootx(), self.ventana.winfo_rooty(),
+                                     self.ventana.winfo_width(), self.ventana.winfo_height()]
+            except tk.TclError:
+                pass
+        datos["burbuja_real"] = rect_ventana(burbuja.hwnd)
+        datos["burbuja_pedida"] = burbuja.geom
+        self._diagnostico("burbuja", datos)
+
+    # ---------------------------------------------------------------- tooltip
+    def _construir_tooltip(self) -> None:
+        self.tooltip = tk.Toplevel(self.root)
+        self.tooltip.overrideredirect(True)
+        self.tooltip.attributes("-topmost", True)
+        self.etiqueta = tk.Label(self.tooltip, text="", font=FUENTE, padx=8, pady=4)
+        self.etiqueta.pack()
+        self._estilizar_tooltip()
+        self.tooltip.update_idletasks()
+        aplicar_estilos(hwnd_de(self.tooltip), click_through=True)
+        self.tooltip.withdraw()
+        self.tooltip_visible = False
+
+    def _estilizar_tooltip(self) -> None:
+        t = TEMAS[self.tema_ui]
+        self.etiqueta.configure(bg=t["tooltip_fondo"], fg=t["tooltip_texto"])
+
+    def _texto_tooltip(self) -> str:
+        return self.jornada.texto_tooltip(datetime.now(), self.objetivo)
+
+    def _resumen_jornada(self) -> str:
+        return self.jornada.resumen(datetime.now())
+
+    # ------------------------------------------------------------------ hover
+    def _bucle_hover(self) -> None:
+        try:
+            if self.en_espera:
+                return
+            x, y = posicion_cursor()
+            ahora = time.monotonic()
+            en_zona = (
+                self.base_y - max(self.altura, ZONA_DETECCION) - 1 <= y < self.base_y + 1
+                and self.x <= x < self.x + self.ancho
+            )
+            if self.cfg["visibilidad"] in ("auto", "asomar", "salto"):
+                self._gestionar_revelado(en_zona, ahora)
+
+            mostrar_tooltip = en_zona and self.altura_visible > 0
+            if mostrar_tooltip and not self.tooltip_visible:
+                self.etiqueta.configure(text=self._texto_tooltip())
+                self.tooltip.deiconify()
+                self.tooltip_visible = True
+            elif not mostrar_tooltip and self.tooltip_visible:
+                self.tooltip.withdraw()
+                self.tooltip_visible = False
+
+            if self.tooltip_visible:
+                self.tooltip.update_idletasks()
+                ancho_tt = self.tooltip.winfo_width()
+                alto_tt = self.tooltip.winfo_height()
+                px = min(max(self.x, x - ancho_tt // 2), self.x + self.ancho - ancho_tt)
+                py = self.base_y - self.altura - alto_tt - 6
+                self.tooltip.geometry(f"+{px}+{py}")
+                forzar_topmost(hwnd_de(self.tooltip))
+        finally:
+            self.root.after(INTERVALO_HOVER_MS, self._bucle_hover)
+
+    def _gestionar_revelado(self, en_zona: bool, ahora: float) -> None:
+        forzado = ahora < self.forzar_hasta
+        if forzado and not en_zona:
+            self.desde_cuando_encima = None
+            self.ocultar_a_partir_de = None
+            self._venia_forzada = True
+            if self.altura_visible < self.altura and self.animacion_id is None:
+                self._animar_altura(self.altura)
+            return
+
+        if en_zona:
+            self._venia_forzada = False
+            self.ocultar_a_partir_de = None
+            if self.desde_cuando_encima is None:
+                self.desde_cuando_encima = ahora
+            elif (
+                ahora - self.desde_cuando_encima >= SEGUNDOS_ESPERA
+                and self.altura_visible < self.altura
+                and self.animacion_id is None
+            ):
+                self._animar_altura(self.altura)
+            return
+
+        self.desde_cuando_encima = None
+        if self.altura_visible == 0:
+            self._venia_forzada = False
+            return
+        if self.ocultar_a_partir_de is None:
+            # Tras asomar, se esconde enseguida; tras pasar el ratón, espera.
+            espera = 0.0 if self._venia_forzada else SEGUNDOS_PERMANENCIA
+            self.ocultar_a_partir_de = ahora + espera
+            self._venia_forzada = False
+        elif ahora >= self.ocultar_a_partir_de and self.animacion_id is None:
+            self.ocultar_a_partir_de = None
+            self._animar_altura(0)
+
+    def _bucle_topmost(self) -> None:
+        # Con un menú contextual abierto (p. ej. el de la bandeja) no se toca
+        # el orden: si no, la barra se le pondría encima y lo taparía.
+        if menu_contextual_abierto():
+            self.root.after(INTERVALO_TOPMOST_MS, self._bucle_topmost)
+            return
+        try:
+            self.ventana.attributes("-topmost", True)
+        except tk.TclError:
+            return
+        if self.altura_visible > 0:
+            aplicar_estilos(self.hwnd_barra, click_through=True)
+            forzar_topmost(self.hwnd_barra)
+        self.root.after(INTERVALO_TOPMOST_MS, self._bucle_topmost)
+
+    # ------------------------------------------------------------------ final
+    def lanzar_celebracion(self, cfg: dict, al_terminar) -> None:
+        tipo = cfg["celebracion"]
+        segundos = cfg["segundos_celebracion"]
+        try:
+            if tipo == "emojis":
+                CelebracionEmojis(self.root, segundos, al_terminar)
+            elif tipo == "emojis_propios":
+                CelebracionEmojis(
+                    self.root, segundos, al_terminar, separar_emojis(cfg["emojis_propios"])
+                )
+            elif tipo == "imagen":
+                CelebracionImagen(self.root, segundos, al_terminar, cfg["imagen_ruta"])
+            elif tipo == "texto":
+                CelebracionTexto(
+                    self.root, segundos, al_terminar, cfg["texto_celebracion"],
+                    self._resumen_jornada(), self.tema_ui,
+                )
+            elif tipo == "minimalista":
+                texto = cfg["texto_celebracion"].strip() or tx("fabrica.celebracion")
+                self.burbujas.encolar(
+                    f"{texto}\n{self._resumen_jornada()}",
+                    segundos=max(4, min(segundos, 10)),
+                    urgente=True, respetar_no_molestar=False,
+                )
+                self.root.after(int(segundos * 1000), al_terminar)
+            else:
+                self.root.after(500, al_terminar)
+        except Exception:
+            CelebracionEmojis(self.root, segundos, al_terminar)
+
+    def _celebrar(self) -> None:
+        try:
+            self.tooltip.withdraw()
+            self.tooltip_visible = False
+        except tk.TclError:
+            pass
+
+        def al_terminar() -> None:
+            if self.en_espera:
+                return                      # se suspendió en plena celebración
+            if self.cfg["al_completar"] == "cerrar":
+                if not inicio_windows.activado():
+                    self.terminar()
+                self.jornada.cerrada = True
+                self._guardar_estado()
+                self._esperar_dia_nuevo(datetime.now().date())
+            else:
+                self._recalcular()
+                self._despertar_render()
+                self._actualizar_icono()
+
+        self.lanzar_celebracion(self.cfg, al_terminar)
+
+    # --------------------------------------------------------------- bandeja
+    def _actualizar_icono(self) -> None:
+        if self.bandeja:
+            self.bandeja.actualizar_icono()
+
+    def _actualizar_menu(self) -> None:
+        if self.bandeja:
+            self.bandeja.actualizar_menu()
+
+    def alternar_modo(self) -> None:
+        if self.en_espera:
+            return
+        self.jornada.alternar_modo(datetime.now())
+        self._guardar_estado()
+        self._recalcular()
+        self._despertar_render()
+        self._actualizar_icono()
+        self._actualizar_menu()
+
+    def alternar_silencio(self) -> None:
+        if self.en_espera:
+            return
+        self.jornada.silenciado = not self.jornada.silenciado
+        self._guardar_estado()
+        self._actualizar_menu()
+        self._avisar(
+            tx("aviso.silencio_si") if self.jornada.silenciado else tx("aviso.silencio_no"),
+            respetar=False,
+        )
+
+    def terminar(self) -> None:
+        estado.borrar()
+        if self.bandeja:
+            self.bandeja.parar()
+        try:
+            self.root.destroy()
+        except tk.TclError:
+            pass
+        os._exit(0)
+
+    def ejecutar(self) -> None:
+        self.root.mainloop()

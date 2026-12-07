@@ -1,0 +1,388 @@
+"""Todo lo que se pide a Windows con ctypes y winreg."""
+
+import ctypes
+import os
+import signal
+import subprocess
+import time
+import winreg
+from ctypes import wintypes
+from datetime import datetime
+
+user32 = ctypes.windll.user32
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+user32.SetWindowLongW.restype = ctypes.c_long
+user32.GetWindowLongW.restype = ctypes.c_long
+kernel32.CreateMutexW.restype = wintypes.HANDLE
+kernel32.OpenMutexW.restype = wintypes.HANDLE
+kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+kernel32.CreateEventW.restype = wintypes.HANDLE
+kernel32.SetEvent.argtypes = [wintypes.HANDLE]
+kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+kernel32.GetTickCount.restype = wintypes.DWORD
+user32.FindWindowExW.restype = wintypes.HWND
+user32.MonitorFromPoint.restype = wintypes.HMONITOR
+user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+
+GWL_EXSTYLE = -20
+WS_EX_TRANSPARENT = 0x00000020
+WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_NOACTIVATE = 0x08000000
+WS_EX_TOPMOST = 0x00000008
+
+HWND_TOPMOST = -1
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
+SWP_NOZORDER = 0x0004
+SWP_NOACTIVATE = 0x0010
+SWP_FRAMECHANGED = 0x0020
+SWP_SHOWWINDOW = 0x0040
+SW_SHOWNOACTIVATE = 4
+
+SM_CXSCREEN = 0
+SM_CYSCREEN = 1
+SPI_GETWORKAREA = 0x0030
+GA_ROOT = 2
+ERROR_ALREADY_EXISTS = 183
+SYNCHRONIZE = 0x00100000
+MB_ICONWARNING = 0x30
+
+# SHQueryUserNotificationState: 1 = bloqueado / salvapantallas,
+# 2 = app a pantalla completa, 3 = Direct3D a pantalla completa,
+# 4 = modo presentación.
+ESTADOS_OCUPADO = (1, 2, 3, 4)
+
+
+class POINT(ctypes.Structure):
+    _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+
+class LASTINPUTINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+
+def hwnd_de(widget) -> int:
+    hwnd = widget.winfo_id()
+    raiz = user32.GetAncestor(hwnd, GA_ROOT)
+    return raiz if raiz else hwnd
+
+
+def aplicar_estilos(hwnd: int, click_through: bool) -> None:
+    estilos = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST
+    if click_through:
+        estilos |= WS_EX_TRANSPARENT
+    actual = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+    user32.SetWindowLongW(hwnd, GWL_EXSTYLE, actual | estilos)
+
+
+CLASE_MENU = "#32768"                # clase de todos los menús contextuales clásicos
+
+
+def menu_contextual_abierto() -> bool:
+    """True si hay un menú contextual de Windows visible (bandeja, escritorio…)."""
+    hwnd = None
+    for _ in range(64):
+        hwnd = user32.FindWindowExW(None, hwnd, CLASE_MENU, None)
+        if not hwnd:
+            return False
+        if user32.IsWindowVisible(hwnd):
+            return True
+    return False
+
+
+def forzar_topmost(hwnd: int) -> None:
+    """Sube la ventana encima de todo, salvo que haya un menú contextual abierto."""
+    if menu_contextual_abierto():
+        return
+    user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
+    user32.SetWindowPos(
+        hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+    )
+
+
+def area_trabajo() -> wintypes.RECT:
+    rect = wintypes.RECT()
+    user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(rect), 0)
+    return rect
+
+
+def posicion_cursor() -> tuple[int, int]:
+    p = POINT()
+    user32.GetCursorPos(ctypes.byref(p))
+    return p.x, p.y
+
+
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+    ]
+
+
+MONITOR_DEFAULTTONEAREST = 2
+
+
+def area_monitor(x: int, y: int) -> tuple[int, int, int, int]:
+    """Área de trabajo (izq, arriba, der, abajo) del monitor que contiene (x, y)."""
+    info = MONITORINFO()
+    info.cbSize = ctypes.sizeof(MONITORINFO)
+    try:
+        hmon = user32.MonitorFromPoint(POINT(x, y), MONITOR_DEFAULTTONEAREST)
+        if hmon and user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+            r = info.rcWork
+            if r.right > r.left and r.bottom > r.top:
+                return r.left, r.top, r.right, r.bottom
+    except (AttributeError, OSError, ctypes.ArgumentError):
+        pass
+    r = area_trabajo()
+    return r.left, r.top, r.right, r.bottom
+
+
+def rect_ventana(hwnd: int) -> tuple[int, int, int, int] | None:
+    """Rectángulo real de una ventana en pantalla, según Windows."""
+    rect = wintypes.RECT()
+    try:
+        if user32.GetWindowRect(hwnd, ctypes.byref(rect)) and rect.right > rect.left:
+            return rect.left, rect.top, rect.right, rect.bottom
+    except (AttributeError, OSError, ctypes.ArgumentError):
+        pass
+    return None
+
+
+MODO_DPI = "sin activar"
+
+
+def activar_dpi_por_monitor() -> str:
+    """
+    Declara el proceso compatible con DPI por monitor (v2) ANTES de crear
+    ventanas. Así Windows no reescala la barra a mapa de bits y todas las
+    coordenadas (Tk, cursor, área de trabajo) son píxeles reales.
+    """
+    global MODO_DPI
+    try:
+        if user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
+            MODO_DPI = "por monitor v2"
+            return MODO_DPI
+    except (AttributeError, OSError):
+        pass
+    try:
+        if ctypes.windll.shcore.SetProcessDpiAwareness(2) == 0:
+            MODO_DPI = "por monitor"
+            return MODO_DPI
+    except (AttributeError, OSError):
+        pass
+    try:
+        if user32.SetProcessDPIAware():
+            MODO_DPI = "sistema"
+    except (AttributeError, OSError):
+        pass
+    return MODO_DPI
+
+
+def dpi_ventana(hwnd: int) -> int:
+    try:
+        return int(user32.GetDpiForWindow(hwnd)) or 96
+    except (AttributeError, OSError):
+        return 96
+
+
+def tamano_pantalla() -> tuple[int, int]:
+    """Ancho y alto del monitor principal, en píxeles físicos."""
+    return user32.GetSystemMetrics(SM_CXSCREEN), user32.GetSystemMetrics(SM_CYSCREEN)
+
+
+def segundos_inactivo() -> float:
+    """Segundos desde la última pulsación de teclado o movimiento de ratón."""
+    info = LASTINPUTINFO()
+    info.cbSize = ctypes.sizeof(LASTINPUTINFO)
+    if not user32.GetLastInputInfo(ctypes.byref(info)):
+        return 0.0
+    ahora = kernel32.GetTickCount() & 0xFFFFFFFF
+    return ((ahora - info.dwTime) & 0xFFFFFFFF) / 1000.0
+
+
+_MUTEX: list[int] = []              # se sueltan solos al acabar el proceso
+
+
+def es_unica_instancia(nombre: str = "Local\\BarraJ_instancia_unica") -> bool:
+    """Crea un mutex con nombre; si ya existía, hay otra instancia abierta."""
+    ctypes.set_last_error(0)
+    _MUTEX.append(kernel32.CreateMutexW(None, False, nombre))
+    return ctypes.get_last_error() != ERROR_ALREADY_EXISTS
+
+
+def _existe_mutex(nombre: str) -> bool:
+    mutex = kernel32.OpenMutexW(SYNCHRONIZE, False, nombre)
+    if mutex:
+        kernel32.CloseHandle(mutex)
+    return bool(mutex)
+
+
+def _procesos_python(guion: str) -> list[int]:
+    """PID de los procesos de Python que ejecutan `guion`."""
+    orden = (
+        "Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | "
+        f"Where-Object {{ $_.CommandLine -like '*{guion}*' }} | "
+        "ForEach-Object { $_.ProcessId }"
+    )
+    try:
+        salida = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", orden],
+            capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [int(p) for p in salida.split() if p.isdigit() and int(p) != os.getpid()]
+
+
+def cerrar_version_antigua(mutex: str, guion: str) -> bool:
+    """
+    Cierra la versión anterior si está abierta y se queda con su mutex, para
+    que no se pueda abrir a la vez. False si sigue abierta.
+    """
+    if _existe_mutex(mutex):
+        for pid in _procesos_python(guion):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        limite = time.monotonic() + 5
+        while _existe_mutex(mutex):
+            if time.monotonic() > limite:
+                return False
+            time.sleep(0.1)
+    return es_unica_instancia(mutex)
+
+
+def mensaje_error(titulo: str, texto: str) -> None:
+    user32.MessageBoxW(None, texto, titulo, MB_ICONWARNING)
+
+
+class Llamada:
+    """
+    Aviso entre procesos: abrir BarraJ por segunda vez llama a la que ya está
+    abierta, que puede estar esperando en la bandeja sin nada a la vista.
+    """
+
+    def __init__(self, nombre: str = "Local\\BarraJ_llamada") -> None:
+        # Se rearma solo (bManualReset = False): cada llamada se ve una vez.
+        self._evento = kernel32.CreateEventW(None, False, False, nombre)
+
+    def llamar(self) -> None:
+        kernel32.SetEvent(self._evento)
+
+    def recibida(self) -> bool:
+        return kernel32.WaitForSingleObject(self._evento, 0) == 0
+
+
+class WTSINFO(ctypes.Structure):
+    _fields_ = [
+        ("State", wintypes.DWORD), ("SessionId", wintypes.DWORD),
+        ("contadores", wintypes.DWORD * 6),
+        ("WinStationName", wintypes.WCHAR * 32), ("Domain", wintypes.WCHAR * 17),
+        ("UserName", wintypes.WCHAR * 21),
+        ("ConnectTime", ctypes.c_int64), ("DisconnectTime", ctypes.c_int64),
+        ("LastInputTime", ctypes.c_int64), ("LogonTime", ctypes.c_int64),
+        ("CurrentTime", ctypes.c_int64),
+    ]
+
+
+WTS_SESION_ACTUAL = 0xFFFFFFFF
+WTS_SESSION_INFO = 24
+
+
+def hora_inicio_sesion() -> datetime | None:
+    """
+    Cuándo se inició la sesión de Windows. No se usa la hora de arranque del
+    sistema: con el inicio rápido, apagar y encender no la cambia.
+    """
+    datos, tamano = ctypes.c_void_p(), wintypes.DWORD()
+    try:
+        wts = ctypes.WinDLL("wtsapi32")
+        wts.WTSQuerySessionInformationW.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, ctypes.c_int,
+            ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.DWORD),
+        ]
+        wts.WTSFreeMemory.argtypes = [ctypes.c_void_p]
+        if not wts.WTSQuerySessionInformationW(
+            None, WTS_SESION_ACTUAL, WTS_SESSION_INFO, ctypes.byref(datos), ctypes.byref(tamano)
+        ):
+            return None
+        try:
+            if tamano.value < ctypes.sizeof(WTSINFO):
+                return None
+            filetime = ctypes.cast(datos, ctypes.POINTER(WTSINFO)).contents.LogonTime
+        finally:
+            wts.WTSFreeMemory(datos)
+        if filetime <= 0:
+            return None
+        return datetime.fromtimestamp(filetime / 1e7 - 11644473600)     # de 1601 a 1970
+    except (AttributeError, OSError, ValueError, OverflowError):
+        return None
+
+
+def _estado_notificaciones() -> int:
+    estado = ctypes.c_int(0)
+    try:
+        if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(estado)) != 0:
+            return 0
+    except (AttributeError, OSError):
+        return 0
+    return estado.value
+
+
+def sesion_bloqueada() -> bool:
+    return _estado_notificaciones() == 1
+
+
+def pantalla_ocupada() -> bool:
+    """True si hay una app a pantalla completa, presentación o sesión bloqueada."""
+    return _estado_notificaciones() in ESTADOS_OCUPADO
+
+
+def barra_titulo_oscura(hwnd: int, oscura: bool) -> None:
+    """
+    Pide a Windows la barra de título oscura (o clara) para una ventana y fuerza
+    el repintado del marco; sin eso, el cambio no se ve hasta perder el foco.
+    """
+    valor = ctypes.c_int(1 if oscura else 0)
+    try:
+        dwm = ctypes.windll.dwmapi
+        for atributo in (20, 19):   # 19 en compilaciones antiguas de Windows 10
+            if dwm.DwmSetWindowAttribute(
+                hwnd, atributo, ctypes.byref(valor), ctypes.sizeof(valor)
+            ) == 0:
+                break
+        user32.SetWindowPos(
+            hwnd, 0, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        )
+    except (AttributeError, OSError):
+        pass
+
+
+def _leer_tema_registro(nombre: str) -> bool | None:
+    """True = claro, False = oscuro, None = no se pudo leer."""
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        ) as clave:
+            valor, _ = winreg.QueryValueEx(clave, nombre)
+            return bool(valor)
+    except OSError:
+        return None
+
+
+def tema_sistema_apps() -> str:
+    claro = _leer_tema_registro("AppsUseLightTheme")
+    return "oscuro" if claro is False else "claro"
+
+
+def tema_sistema_barra_tareas() -> str:
+    claro = _leer_tema_registro("SystemUsesLightTheme")
+    return "claro" if claro else "oscuro"

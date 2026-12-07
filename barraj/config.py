@@ -1,0 +1,285 @@
+"""Configuración: valores por defecto, validación, migración, lectura y escritura. Sin Tk ni Windows."""
+
+import copy
+import json
+import os
+import shutil
+import time
+
+from . import rutas
+from .color import color_valido
+from .textos import tx
+from .tiempo import CURVAS, minutos_hhmm
+
+DURACION_POR_DEFECTO = "8:30"
+COLOR_TRABAJO_DEF = "#2f81f7"       # azul
+COLOR_TRABAJO2_DEF = "#a371f7"      # violeta (segundo color de degradados)
+COLOR_DESCANSO_DEF = "#2ea043"      # verde
+COLOR_DESCANSO2_DEF = "#56d4dd"     # turquesa
+COLOR_EXTRA_DEF = "#d29922"         # ámbar para horas extra
+
+ALTURA_DEF = 4
+ALTURA_MIN, ALTURA_MAX = 2, 8
+
+ESTILOS_COLOR = ("plano", "degradado", "cambiante", "movimiento")
+VISIBILIDADES = ("siempre", "auto", "asomar", "salto")
+POSICIONES_AVISO = ("cursor", "barra")
+TEMAS_APP = ("sistema", "claro", "oscuro")
+TEMAS_BARRA = ("app", "sistema", "claro", "oscuro", "ninguno")
+MODOS_BRILLO = ("continuo", "pixeles", "minutos")
+CELEBRACIONES = ("emojis", "emojis_propios", "imagen", "texto", "minimalista", "ninguna")
+TIPOS_HITO = ("porcentaje", "trabajado", "restante")
+
+HITOS_DEF = [
+    {"tipo": "porcentaje", "valor": "25", "mensaje": tx("fabrica.hito_25")},
+    {"tipo": "porcentaje", "valor": "33", "mensaje": tx("fabrica.hito_33")},
+    {"tipo": "porcentaje", "valor": "50", "mensaje": tx("fabrica.hito_50")},
+    {"tipo": "porcentaje", "valor": "75", "mensaje": tx("fabrica.hito_75")},
+    {"tipo": "restante", "valor": "0:30", "mensaje": tx("fabrica.quedan_30")},
+    {"tipo": "restante", "valor": "0:10", "mensaje": tx("fabrica.quedan_10")},
+]
+
+# Avance por saltos: preaviso y aparición
+PREAVISO_DEF = 2                    # s con la cabeza encendida antes de saltar
+RECTA_FINAL_DEF = 10                # min finales en los que se avanza sin saltos
+
+
+def config_por_defecto() -> dict:
+    return {
+        "duracion_min": minutos_hhmm(DURACION_POR_DEFECTO),
+        "progreso": "real",
+        "curva": None,                      # None = recomendada por horas
+        "al_completar": "cerrar",
+        "color_extra": COLOR_EXTRA_DEF,
+        "inactividad": False,
+        "inactividad_min": 10,
+        "empezar_sola": False,
+        "visibilidad": "siempre",
+        "asomar_cada_min": 15,
+        "asomar_seg": 5,
+        "altura": ALTURA_DEF,
+        "marcas_hora": False,
+        "estilo_trabajo": {"tipo": "plano", "c1": COLOR_TRABAJO_DEF, "c2": COLOR_TRABAJO2_DEF},
+        "estilo_descanso": {"tipo": "plano", "c1": COLOR_DESCANSO_DEF, "c2": COLOR_DESCANSO2_DEF},
+        "brillo": True,
+        "brillo_modo": "minutos",
+        "brillo_px_min": 20,
+        "brillo_px_max": 20,
+        "brillo_min_min": 5,
+        "brillo_min_max": 5,
+        "saltos": False,
+        "preaviso_s": PREAVISO_DEF,
+        "recta_final_min": RECTA_FINAL_DEF,
+        "aviso_posicion": "cursor",
+        "aviso_segundos": 0,                # 0 = automática según el texto
+        "tema_app": "sistema",
+        "tema_barra": "app",
+        "atenuacion": 15,
+        "avisos": True,
+        "hitos": [dict(h) for h in HITOS_DEF],
+        "no_molestar": True,
+        "descanso_largo": False,
+        "descanso_largo_min": 20,
+        "descanso_largo_msg": tx("fabrica.descanso_largo"),
+        "celebracion": "emojis",
+        "emojis_propios": "🍕🎮☕🚀",
+        "imagen_ruta": "",
+        "texto_celebracion": tx("fabrica.celebracion"),
+        "segundos_celebracion": 10,
+    }
+
+
+def entero(valor, minimo: int, maximo: int, defecto: int) -> int:
+    if isinstance(valor, bool):
+        return defecto
+    try:
+        valor = int(valor)
+    except (TypeError, ValueError):
+        return defecto
+    return max(minimo, min(maximo, valor))
+
+
+def _opcion(valor, validas, defecto):
+    return valor if valor in validas else defecto
+
+
+def _texto(valor, defecto: str) -> str:
+    return valor if isinstance(valor, str) else defecto
+
+
+def _estilo(valor, defecto: dict) -> dict:
+    if not isinstance(valor, dict):
+        return dict(defecto)
+    return {
+        "tipo": _opcion(valor.get("tipo"), ESTILOS_COLOR, defecto["tipo"]),
+        "c1": color_valido(valor.get("c1"), defecto["c1"]),
+        "c2": color_valido(valor.get("c2"), defecto["c2"]),
+    }
+
+
+def _hitos(valor, defecto: list) -> list:
+    if not isinstance(valor, list):
+        return [dict(h) for h in defecto]
+    resultado = []
+    for h in valor:
+        if (
+            isinstance(h, dict)
+            and h.get("tipo") in TIPOS_HITO
+            and isinstance(h.get("valor"), str)
+            and isinstance(h.get("mensaje"), str)
+        ):
+            resultado.append({"tipo": h["tipo"], "valor": h["valor"], "mensaje": h["mensaje"]})
+    return resultado
+
+
+def normalizar_config(datos, base: dict | None = None) -> dict:
+    """
+    Valida un diccionario de configuración clave a clave; lo que falte o no
+    sea válido se toma de `base`. Migra el formato de la v1.x.
+    """
+    base = copy.deepcopy(base) if base else config_por_defecto()
+    if not isinstance(datos, dict):
+        return base
+    d = dict(datos)
+
+    # Migración v1.x: colores planos sueltos -> estilos por modo
+    if "estilo_trabajo" not in d and "color_trabajo" in d:
+        d["estilo_trabajo"] = {
+            "tipo": "plano", "c1": d.get("color_trabajo"), "c2": base["estilo_trabajo"]["c2"],
+        }
+    if "estilo_descanso" not in d and "color_descanso" in d:
+        d["estilo_descanso"] = {
+            "tipo": "plano", "c1": d.get("color_descanso"), "c2": base["estilo_descanso"]["c2"],
+        }
+
+    c = {}
+    c["duracion_min"] = entero(d.get("duracion_min"), 1, 24 * 60, base["duracion_min"])
+    c["progreso"] = _opcion(d.get("progreso"), ("real", "curva"), base["progreso"])
+    c["curva"] = d["curva"] if d.get("curva") in CURVAS else base["curva"]
+    c["al_completar"] = _opcion(d.get("al_completar"), ("cerrar", "extra"), base["al_completar"])
+    c["color_extra"] = color_valido(d.get("color_extra"), base["color_extra"])
+    c["inactividad"] = bool(d.get("inactividad", base["inactividad"]))
+    c["inactividad_min"] = entero(d.get("inactividad_min"), 1, 240, base["inactividad_min"])
+    c["empezar_sola"] = bool(d.get("empezar_sola", base["empezar_sola"]))
+    c["visibilidad"] = _opcion(d.get("visibilidad"), VISIBILIDADES, base["visibilidad"])
+    c["asomar_cada_min"] = entero(d.get("asomar_cada_min"), 1, 240, base["asomar_cada_min"])
+    c["asomar_seg"] = entero(d.get("asomar_seg"), 1, 120, base["asomar_seg"])
+    c["altura"] = entero(d.get("altura"), ALTURA_MIN, ALTURA_MAX, base["altura"])
+    c["marcas_hora"] = bool(d.get("marcas_hora", base["marcas_hora"]))
+    c["estilo_trabajo"] = _estilo(d.get("estilo_trabajo"), base["estilo_trabajo"])
+    c["estilo_descanso"] = _estilo(d.get("estilo_descanso"), base["estilo_descanso"])
+    c["brillo"] = bool(d.get("brillo", base["brillo"]))
+    c["brillo_modo"] = _opcion(d.get("brillo_modo"), MODOS_BRILLO, base["brillo_modo"])
+    c["saltos"] = bool(d.get("saltos", base["saltos"]))
+    c["preaviso_s"] = entero(d.get("preaviso_s"), 0, 5, base["preaviso_s"])
+    c["recta_final_min"] = entero(d.get("recta_final_min"), 0, 120, base["recta_final_min"])
+    c["aviso_posicion"] = _opcion(d.get("aviso_posicion"), POSICIONES_AVISO, base["aviso_posicion"])
+    c["aviso_segundos"] = entero(d.get("aviso_segundos"), 0, 60, base["aviso_segundos"])
+    for clave, maximo in (
+        ("brillo_px_min", 2000), ("brillo_px_max", 2000),
+        ("brillo_min_min", 240), ("brillo_min_max", 240),
+    ):
+        c[clave] = entero(d.get(clave), 1, maximo, base[clave])
+    if c["brillo_px_min"] > c["brillo_px_max"]:
+        c["brillo_px_min"], c["brillo_px_max"] = c["brillo_px_max"], c["brillo_px_min"]
+    if c["brillo_min_min"] > c["brillo_min_max"]:
+        c["brillo_min_min"], c["brillo_min_max"] = c["brillo_min_max"], c["brillo_min_min"]
+    c["tema_app"] = _opcion(d.get("tema_app"), TEMAS_APP, base["tema_app"])
+    c["tema_barra"] = _opcion(d.get("tema_barra"), TEMAS_BARRA, base["tema_barra"])
+    c["atenuacion"] = entero(d.get("atenuacion"), 0, 40, base["atenuacion"])
+    c["avisos"] = bool(d.get("avisos", base["avisos"]))
+    c["hitos"] = _hitos(d.get("hitos"), base["hitos"])
+    c["no_molestar"] = bool(d.get("no_molestar", base["no_molestar"]))
+    c["descanso_largo"] = bool(d.get("descanso_largo", base["descanso_largo"]))
+    c["descanso_largo_min"] = entero(
+        d.get("descanso_largo_min"), 1, 480, base["descanso_largo_min"]
+    )
+    c["descanso_largo_msg"] = _texto(d.get("descanso_largo_msg"), base["descanso_largo_msg"])
+    c["celebracion"] = _opcion(d.get("celebracion"), CELEBRACIONES, base["celebracion"])
+    c["emojis_propios"] = _texto(d.get("emojis_propios"), base["emojis_propios"])
+    c["imagen_ruta"] = _texto(d.get("imagen_ruta"), base["imagen_ruta"])
+    c["texto_celebracion"] = _texto(d.get("texto_celebracion"), base["texto_celebracion"])
+    c["segundos_celebracion"] = entero(
+        d.get("segundos_celebracion"), 2, 60, base["segundos_celebracion"]
+    )
+    return c
+
+
+def leer_json(ruta: str):
+    """Contenido del fichero, o None si no existe, no se puede leer o está dañado."""
+    try:
+        with open(ruta, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def escribir_json(ruta: str, datos, intentos: int = 5) -> bool:
+    """
+    Escritura atómica: un cierre brusco nunca deja el fichero a medias. Si otro
+    proceso lo tiene abierto un instante (antivirus, copia en la nube), reintenta.
+    """
+    temporal = ruta + ".tmp"
+    for intento in range(intentos):
+        if intento:
+            time.sleep(0.04)
+        try:
+            os.makedirs(os.path.dirname(ruta), exist_ok=True)
+            with open(temporal, "w", encoding="utf-8") as f:
+                json.dump(datos, f, ensure_ascii=False, indent=1)
+            os.replace(temporal, ruta)
+            return True
+        except OSError:
+            continue
+    return False
+
+
+def cargar_preferencias() -> dict:
+    ruta = rutas.preferencias()
+    datos = leer_json(ruta)
+    if not isinstance(datos, dict) and os.path.exists(ruta):
+        # Dañado: se arranca con los valores de fábrica, pero se guarda una
+        # copia para que el próximo «Recordar» no borre lo que hubiera dentro.
+        try:
+            shutil.copy2(ruta, os.path.join(rutas.carpeta(), "preferencias.danado.json"))
+        except OSError:
+            pass
+    return normalizar_config(datos)
+
+
+def guardar_preferencias(cfg: dict) -> bool:
+    return escribir_json(rutas.preferencias(), dict(cfg, version=2))
+
+
+class VigiaPreferencias:
+    """
+    Detecta cuándo cambia `preferencias.json` por fuera (a mano o, más
+    adelante, desde otro proceso) comparando fecha y tamaño.
+    """
+
+    def __init__(self) -> None:
+        self._marca = self._leer_marca()
+
+    @staticmethod
+    def _leer_marca() -> tuple[int, int] | None:
+        try:
+            info = os.stat(rutas.preferencias())
+            return info.st_mtime_ns, info.st_size
+        except OSError:
+            return None
+
+    def cambios(self, actuales: dict) -> dict:
+        """
+        Claves que han cambiado respecto a `actuales`, ya validadas. Vacío si
+        no hay cambios. Un fichero borrado, dañado o a medio escribir se ignora,
+        y una clave que falte o no valga conserva su valor actual.
+        """
+        marca = self._leer_marca()
+        if marca is None or marca == self._marca:
+            return {}
+        datos = leer_json(rutas.preferencias())
+        self._marca = marca
+        if not isinstance(datos, dict):
+            return {}
+        nuevas = normalizar_config(datos, base=actuales)
+        return {k: v for k, v in nuevas.items() if v != actuales[k]}
