@@ -29,6 +29,14 @@ def preferencias() -> str:
     return os.path.join(carpeta(), "preferencias.json")
 
 
+def gastos() -> str:
+    return os.path.join(carpeta(), "gastos.json")
+
+
+def gastos_estado() -> str:
+    return os.path.join(carpeta(), "gastos_estado.json")
+
+
 # Diagnóstico: crea un fichero vacío "diagnostico.on" en la carpeta de datos
 # y la barra irá apuntando en "diagnostico.log" dónde coloca cada burbuja.
 def diagnostico_on() -> str:

@@ -284,17 +284,22 @@ def escribir_json(ruta: str, datos, intentos: int = 5) -> bool:
     return False
 
 
-def cargar_preferencias() -> dict:
-    ruta = rutas.preferencias()
+def leer_o_apartar(ruta: str):
+    """
+    Como `leer_json`, pero si el fichero está dañado guarda una copia
+    `.danado.json`, para que el próximo guardado no borre lo que hubiera dentro.
+    """
     datos = leer_json(ruta)
     if not isinstance(datos, dict) and os.path.exists(ruta):
-        # Dañado: se arranca con los valores de fábrica, pero se guarda una
-        # copia para que el próximo «Recordar» no borre lo que hubiera dentro.
         try:
-            shutil.copy2(ruta, os.path.join(rutas.carpeta(), "preferencias.danado.json"))
+            shutil.copy2(ruta, os.path.splitext(ruta)[0] + ".danado.json")
         except OSError:
             pass
-    return normalizar_config(datos)
+    return datos
+
+
+def cargar_preferencias() -> dict:
+    return normalizar_config(leer_o_apartar(rutas.preferencias()))
 
 
 def guardar_preferencias(cfg: dict) -> bool:
