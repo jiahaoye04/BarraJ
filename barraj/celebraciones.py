@@ -8,11 +8,12 @@ from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 from .color import hex_a_rgb
 from .emojis import EMOJIS_DEF, separar_emojis
+from .monitores import Rect
 from .temas import TEMAS
 from .texto_color import RUTA_FUENTE_EMOJI
 from .textos import tx
 from .ventanas import COLOR_CLAVE, VentanaFlotante, medir_texto, rect_redondeado
-from .winapi import forzar_topmost, tamano_pantalla
+from .winapi import forzar_topmost
 
 # Celebración final
 NUM_PARTICULAS = 45
@@ -24,13 +25,14 @@ class _Lluvia(VentanaFlotante):
 
     TAMANOS = [28, 34, 40, 48, 56]
 
-    def __init__(self, root: tk.Tk, segundos: float, al_terminar, sube: bool) -> None:
+    def __init__(self, root: tk.Tk, pantalla: Rect, segundos: float, al_terminar, sube: bool) -> None:
         super().__init__(root)
         self.al_terminar = al_terminar
         self.sube = sube
-        self.ancho, self.alto = tamano_pantalla()
+        izq, arriba, der, abajo = pantalla
+        self.ancho, self.alto = der - izq, abajo - arriba
         self.lienzo.configure(width=self.ancho, height=self.alto)
-        self.mostrar(f"{self.ancho}x{self.alto}+0+0")
+        self.mostrar(f"{self.ancho}x{self.alto}+{izq}+{arriba}")
         self.cache: dict = {}
         self.particulas = [self._nueva(inicial=True) for _ in range(NUM_PARTICULAS)]
         self._animar()
@@ -83,9 +85,9 @@ class _Lluvia(VentanaFlotante):
 
 
 class CelebracionEmojis(_Lluvia):
-    def __init__(self, root, segundos, al_terminar, emojis: list[str] | None = None):
+    def __init__(self, root, pantalla: Rect, segundos, al_terminar, emojis: list[str] | None = None):
         self.emojis = emojis or separar_emojis(EMOJIS_DEF)
-        super().__init__(root, segundos, al_terminar, sube=True)
+        super().__init__(root, pantalla, segundos, al_terminar, sube=True)
 
     def _elegir(self):
         tam = random.choice(self.TAMANOS)
@@ -105,10 +107,10 @@ class CelebracionEmojis(_Lluvia):
 class CelebracionImagen(_Lluvia):
     TAMANOS = [40, 52, 64, 80, 96]
 
-    def __init__(self, root, segundos, al_terminar, ruta: str):
+    def __init__(self, root, pantalla: Rect, segundos, al_terminar, ruta: str):
         # Se carga ANTES de crear la ventana: si falla, no queda nada abierto.
         self.base = Image.open(ruta).convert("RGBA")
-        super().__init__(root, segundos, al_terminar, sube=False)
+        super().__init__(root, pantalla, segundos, al_terminar, sube=False)
 
     def _elegir(self):
         tam = random.choice(self.TAMANOS)
@@ -127,7 +129,9 @@ class CelebracionImagen(_Lluvia):
 class CelebracionTexto(VentanaFlotante):
     """Tarjeta centrada con el texto, fundido de entrada y salida."""
 
-    def __init__(self, root, segundos, al_terminar, texto: str, subtitulo: str, tema: str):
+    def __init__(
+        self, root, pantalla: Rect, segundos, al_terminar, texto: str, subtitulo: str, tema: str,
+    ):
         super().__init__(root)
         self.al_terminar = al_terminar
         self._saliendo = False
@@ -154,9 +158,9 @@ class CelebracionTexto(VentanaFlotante):
             w // 2, y_linea + 13, text=subtitulo, font=fuente2, fill=t["texto_tenue"],
             anchor="n", width=900, justify="center",
         )
-        ancho_p, alto_p = tamano_pantalla()
-        x = (ancho_p - w) // 2
-        y = max(0, int(alto_p * 0.32) - h // 2)
+        izq, arriba, der, abajo = pantalla
+        x = izq + (der - izq - w) // 2
+        y = max(arriba, arriba + int((abajo - arriba) * 0.32) - h // 2)
         self.lienzo.configure(cursor="hand2")
         self.lienzo.bind("<Button-1>", lambda _e: self._fin())
         self.mostrar(f"{w + 1}x{h + 1}+{x}+{y}", alpha=0.0, clicable=True)

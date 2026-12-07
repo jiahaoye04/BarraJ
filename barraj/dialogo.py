@@ -20,6 +20,7 @@ from .config import (
 )
 from .emojis import separar_emojis
 from .generador import semillas_al_azar, semillas_de
+from .monitores import Monitor, buscar, ficha, ordenados
 from .pintor import BRILLO_ANCHO, ESTELA_SALTO, PintorBarra, recortar_segmentos
 from .temas import (
     INTERVALO_TEMA_S, PALETAS, TEMAS, base_tema, estilo_en_tema, fondo_barra, paleta_tema,
@@ -37,11 +38,12 @@ CLAVES_VISUALES = (
     "estilo_trabajo", "estilo_descanso", "color_extra", "altura", "marcas_hora",
     "tema_barra", "tema_app", "atenuacion", "brillo", "brillo_modo", "saltos",
     "preaviso_s", "tema_propio", "burbuja_color", "burbuja_fondo",
+    "monitor_modo", "monitor_fijo", "monitores_cadena",
 )
 
 
 class DialogoConfiguracion(tk.Toplevel):
-    PESTANAS = ["general", "barra", "avisos", "celebracion", "apariencia"]
+    PESTANAS = ["general", "barra", "monitores", "avisos", "celebracion", "apariencia"]
 
     def __init__(
         self,
@@ -54,6 +56,7 @@ class DialogoConfiguracion(tk.Toplevel):
         con_windows: bool = False,
         azar: dict | None = None,
         al_tirar_dado=None,
+        monitores: list[Monitor] = (),
     ):
         super().__init__(padre)
         self.withdraw()
@@ -61,6 +64,7 @@ class DialogoConfiguracion(tk.Toplevel):
         self.con_windows = con_windows
         self.azar = azar                    # colores al azar de hoy, o None
         self.al_tirar_dado = al_tirar_dado
+        self.monitores = ordenados(list(monitores))
         self.cfg = copy.deepcopy(cfg)
         self.al_previsualizar = al_previsualizar
         self.al_probar_celebracion = al_probar_celebracion
@@ -93,6 +97,7 @@ class DialogoConfiguracion(tk.Toplevel):
         self._construir_pestanas()
         self._pagina_general(self.paginas["general"], inicio)
         self._pagina_barra(self.paginas["barra"])
+        self._pagina_monitores(self.paginas["monitores"])
         self._pagina_avisos(self.paginas["avisos"])
         self._pagina_celebracion(self.paginas["celebracion"])
         self._pagina_apariencia(self.paginas["apariencia"])
@@ -554,6 +559,72 @@ class DialogoConfiguracion(tk.Toplevel):
         )
         self.lienzo_previa.pack(padx=1, pady=1)
         self._item_previa = self.lienzo_previa.create_image(0, 0, anchor="nw")
+
+    # ------------------------------------------------------------- Monitores
+    def _nombre_monitor(self, f: dict) -> str:
+        monitor = buscar(self.monitores, f)
+        datos = dict(n=f["nombre"].rpartition("DISPLAY")[2], ancho=f["ancho"], alto=f["alto"])
+        if monitor is None:
+            return tx("monitores.nombre_ausente", **datos)
+        if monitor.principal:
+            return tx("monitores.nombre_principal", **datos)
+        return tx("monitores.nombre", **datos)
+
+    def _pagina_monitores(self, p) -> None:
+        c = self.cfg
+        conectados = [ficha(m) for m in self.monitores]
+        fila = self._titulo(p, tx("monitores.donde"), 0)
+        self.v_monitor_modo = tk.StringVar(value=c["monitor_modo"])
+
+        marco = self._marco(p)
+        marco.grid(row=fila, column=0, columnspan=4, sticky="w")
+        self._radio(marco, tx("monitores.fijo"), self.v_monitor_modo, "fijo").pack(side="left")
+        fichas = conectados + [f for f in [c["monitor_fijo"]] if f and f not in conectados]
+        self.fichas_fijo = {tx("monitores.principal"): None,
+                            **{self._nombre_monitor(f): f for f in fichas}}
+        actual = next(n for n, f in self.fichas_fijo.items() if f == c["monitor_fijo"])
+        self.v_monitor_fijo = tk.StringVar(value=actual)
+        self._desplegable(
+            marco, self.v_monitor_fijo, list(self.fichas_fijo),
+            lambda: self.v_monitor_modo.set("fijo"), 34,
+        ).pack(side="left", padx=4)
+        fila += 1
+
+        self._radio(p, tx("monitores.raton"), self.v_monitor_modo, "raton").grid(
+            row=fila, column=0, columnspan=4, sticky="w", pady=(6, 0)
+        )
+        fila = self._pista(p, tx("monitores.raton_pista"), fila + 1)
+
+        self._radio(p, tx("monitores.cadena"), self.v_monitor_modo, "cadena").grid(
+            row=fila, column=0, columnspan=4, sticky="w", pady=(6, 0)
+        )
+        fila = self._pista(p, tx("monitores.cadena_pista"), fila + 1)
+        # Los de la cadena, en su orden, y detrás los que no están en ella.
+        cadena = c["monitores_cadena"] or conectados
+        self.cadena = [[f, tk.BooleanVar(value=f in cadena)]
+                       for f in [*cadena, *(f for f in conectados if f not in cadena)]]
+        self.marco_cadena = self._marco(p)
+        self.marco_cadena.grid(row=fila, column=0, columnspan=4, sticky="w", padx=(22, 0))
+        self._pintar_cadena()
+        self._pista(p, tx("monitores.pista"), fila + 1)
+
+    def _pintar_cadena(self) -> None:
+        for w in self.marco_cadena.winfo_children():
+            w.destroy()
+        for i, (f, var) in enumerate(self.cadena):
+            self._check(self.marco_cadena, self._nombre_monitor(f), var).grid(row=i, column=0, sticky="w")
+            for col, texto, cuanto in (
+                (1, tx("monitores.subir"), -1), (2, tx("monitores.bajar"), 1),
+            ):
+                self._boton(self.marco_cadena, texto, lambda i=i, c=cuanto: self._mover_monitor(i, c)).grid(
+                    row=i, column=col, padx=(6, 0), pady=1
+                )
+
+    def _mover_monitor(self, i: int, cuanto: int) -> None:
+        j = i + cuanto
+        if 0 <= j < len(self.cadena):
+            self.cadena[i], self.cadena[j] = self.cadena[j], self.cadena[i]
+            self._pintar_cadena()
 
     def _cambiar_estilo(self, modo: str) -> None:
         inverso = {tx(f"estilo.{e}"): e for e in ESTILOS_COLOR}
@@ -1107,6 +1178,11 @@ class DialogoConfiguracion(tk.Toplevel):
         c["asomar_seg"] = self.spin_asomar_seg.var.get()
         c["altura"] = self.spin_altura.var.get()
         c["marcas_hora"] = bool(self.v_marcas.get())
+        c["monitor_modo"] = self.v_monitor_modo.get()
+        c["monitor_fijo"] = self.fichas_fijo[self.v_monitor_fijo.get()]
+        c["monitores_cadena"] = [f for f, var in self.cadena if var.get()]
+        if c["monitores_cadena"] == [ficha(m) for m in self.monitores]:
+            c["monitores_cadena"] = []      # todos y en su orden: también los que se añadan
         c["estilo_trabajo"] = copy.deepcopy(self.estilos["trabajo"])
         c["estilo_descanso"] = copy.deepcopy(self.estilos["descanso"])
         c["origen_color"] = self.v_origen.get()

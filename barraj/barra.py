@@ -10,8 +10,6 @@ import time
 import tkinter as tk
 from datetime import date, datetime, timedelta
 
-from PIL import ImageTk
-
 from . import estado, inicio_windows, rutas, tiempo, winapi
 from .animacion import (
     BRILLO_ATAQUE, BRILLO_CAIDA, BRILLO_MANTENER, duracion_salto, envolvente_brillo, respiracion,
@@ -27,6 +25,10 @@ from .config import (
 from .dialogo import DialogoConfiguracion
 from .emojis import separar_emojis
 from .estado import Jornada
+from .franja import Franja
+from .monitores import (
+    Monitor, SeguidorRaton, ancho_total, bajo_cursor, donde_cae, elegir, redondear,
+)
 from .pintor import BRILLO_ANCHO, ESTELA_SALTO, PintorBarra, recortar_segmentos
 from .temas import (
     INTERVALO_TEMA_S, TEMAS, estilo_en_tema, fondo_barra, tema_efectivo_app, tema_efectivo_barra,
@@ -37,13 +39,9 @@ from .tiempo import clave_hito, curva_recomendada, formatear_corto, parsear_hhmm
 from .ventanas import FUENTE
 from .version import VERSION
 from .winapi import (
-    aplicar_estilos, area_monitor, area_trabajo, dpi_ventana, forzar_topmost, hwnd_de,
-    menu_contextual_abierto, pantalla_ocupada, posicion_cursor, rect_ventana, segundos_inactivo,
-    tamano_pantalla,
+    aplicar_estilos, dpi_ventana, forzar_topmost, hwnd_de, menu_contextual_abierto,
+    pantalla_ocupada, posicion_cursor, rect_ventana, segundos_inactivo,
 )
-
-# False -> pegada al borde superior de la barra de tareas (recomendado).
-PEGADA_AL_BORDE_FISICO = False
 
 # Revelado automático
 SEGUNDOS_ESPERA = 0.05
@@ -59,13 +57,13 @@ INTERVALO_ANIMACION_MS = 33         # ~30 fps con brillo activo
 INTERVALO_MOVIMIENTO_MS = 50        # ~20 fps si solo se mueve el degradado
 INTERVALO_HOVER_MS = 100
 INTERVALO_TOPMOST_MS = 500
+INACTIVO_MIRAR_S = 30               # sin tocar nada este rato, se mira si hay una llamada
 
 
 class BarraJ:
     def __init__(self, con_windows: bool = False, llamada: winapi.Llamada | None = None) -> None:
         self.root = tk.Tk()
         self.root.withdraw()
-        self._calcular_geometria()
 
         self.vigia = VigiaPreferencias()     # antes de leer: no se pierde ningún cambio
         self.preferencias = cargar_preferencias()
@@ -75,6 +73,7 @@ class BarraJ:
         self._dialogo_abierto = False
         self._celebracion_pendiente = False
         self._avisado_sin_guardar = False
+        self._ocupado_hasta: datetime | None = None     # última vez con una llamada en marcha
 
         # En espera: sin jornada y sin barra, solo el icono, hasta el día nuevo
         self.en_espera = False
@@ -88,7 +87,7 @@ class BarraJ:
 
         # Pintado
         self.pintor = PintorBarra()
-        self.segmentos: list = []
+        self.segmentos: list = []           # sobre el ancho de la barra ENTERA
         self.px_borde = 0                   # punta VISIBLE
         self.px_real = 0                    # punta según el tiempo real
         self.px_visible: float | None = None
@@ -96,8 +95,17 @@ class BarraJ:
         self._ultima_suelta = time.monotonic()
         self.marcas: list[int] = []
         self.progreso_real = 0.0
-        self._foto = None
         self._render_id = None
+
+        # Monitores: una franja en cada uno de los elegidos
+        self.monitores = winapi.monitores() or [winapi.monitor_de_reserva()]
+        self.elegidos: list[Monitor] = []
+        self.franjas: list[Franja] = []
+        self.ancho = 0                      # de la barra entera, todas las franjas juntas
+        self.seguidor = SeguidorRaton()
+        cursor = bajo_cursor(self.monitores, *posicion_cursor())
+        self.monitor_seguido = cursor.nombre if cursor else None
+        self._distribuir()
 
         # Revelado
         self.altura_visible = 0
@@ -152,16 +160,73 @@ class BarraJ:
         self._bucle_hover()
         self._bucle_topmost()
 
-    # ------------------------------------------------------------ geometría
-    def _calcular_geometria(self) -> None:
-        if PEGADA_AL_BORDE_FISICO:
-            self.x = 0
-            self.ancho, self.base_y = tamano_pantalla()
-        else:
-            r = area_trabajo()
-            self.x = r.left
-            self.ancho = r.right - r.left
-            self.base_y = r.bottom
+    # ------------------------------------------------------------ monitores
+    def _distribuir(self) -> None:
+        """Reparte la barra entre los monitores que toquen. No hace nada si no ha cambiado."""
+        elegidos = elegir(self.monitores, self.cfg, self.monitor_seguido)
+        if self.cfg["monitor_modo"] == "raton":
+            self.monitor_seguido = elegidos[0].nombre
+        if elegidos == self.elegidos:
+            return
+        total = ancho_total(elegidos)
+        if self.ancho and total != self.ancho:
+            self._reescalar(total / self.ancho)
+        self.elegidos, self.ancho = elegidos, total
+        if self.franjas:
+            self._colocar_franjas()
+            self._recalcular()
+            self._despertar_render()
+
+    def _reescalar(self, k: float) -> None:
+        """La barra entera mide otra cosa: la punta sigue en la misma parte de la jornada."""
+        self.px_real = redondear(self.px_real * k)
+        if self.px_visible is not None:
+            self.px_visible *= k
+            self.px_borde = redondear(self.px_visible)
+        if self._salto is not None:
+            self._salto["desde"] *= k
+        self._umbral_px = None
+        self._ultimo_px = -1
+
+    def _colocar_franjas(self) -> None:
+        while len(self.franjas) > len(self.elegidos):
+            self.franjas.pop().destruir()
+        for franja, monitor in zip(self.franjas, self.elegidos):
+            franja.colocar(monitor, self.altura)
+        for monitor in self.elegidos[len(self.franjas):]:
+            franja = Franja(self.root, monitor, self.altura, fondo_barra(self.tema_barra))
+            franja.mostrar(self.altura_visible)
+            self.franjas.append(franja)
+
+    def _vigilar_monitores(self) -> None:
+        """Conectar, quitar o cambiar una pantalla (o la barra de tareas) recoloca la barra."""
+        conectados = winapi.monitores()
+        if conectados and conectados != self.monitores:
+            self.monitores = conectados
+            self._distribuir()
+
+    def _seguir_raton(self, x: int, y: int, ahora: float) -> None:
+        if self.cfg["monitor_modo"] != "raton":
+            return
+        cursor = bajo_cursor(self.monitores, x, y)
+        destino = self.seguidor.mirar(
+            self.elegidos[0].nombre, cursor.nombre if cursor else None, ahora
+        )
+        if destino is None:
+            return
+
+        def cambiar() -> None:
+            self.monitor_seguido = destino
+            self._distribuir()
+
+        self.franjas[0].mudar(cambiar)
+
+    def _punta(self) -> tuple[int, float]:
+        """(índice del monitor, píxel dentro de él) donde está la punta visible."""
+        return donde_cae(self.px_borde, self.ancho, [m.ancho for m in self.elegidos])
+
+    def monitor_punta(self) -> Monitor:
+        return self.elegidos[self._punta()[0]]
 
     @property
     def objetivo(self) -> float:
@@ -239,6 +304,7 @@ class BarraJ:
             al_probar_celebracion=self._probar_celebracion,
             al_probar_aviso=self._probar_aviso,
             con_windows=con_windows, azar=azar_previo, al_tirar_dado=self.nuevo_azar,
+            monitores=self.monitores,
         )
         self.root.wait_window(dialogo)
         self._dialogo_abierto = False
@@ -288,11 +354,7 @@ class BarraJ:
         self._config_cambiada()
 
     def _salir_de_espera(self) -> None:
-        if not self.en_espera:
-            return
         self.en_espera = False
-        self._calcular_geometria()          # de un día a otro pueden cambiar las pantallas
-        self.lienzo.configure(width=self.ancho)
 
     def _gestionar_espera(self, ahora: datetime) -> None:
         llamada = self._llamada is not None and self._llamada.recibida()
@@ -361,8 +423,10 @@ class BarraJ:
     def _aplicar_cambios_visuales(self) -> None:
         self.pintor.limpiar()
         self._actualizar_temas(forzar=True)
-        if hasattr(self, "lienzo"):
-            self.lienzo.configure(height=self.altura)
+        self._distribuir()
+        if self.franjas:
+            for franja in self.franjas:
+                franja.altura = self.altura
             if self.altura_visible > 0 and self.animacion_id is None:
                 self._fijar_altura(self.altura)
             self._recalcular()
@@ -371,7 +435,7 @@ class BarraJ:
 
     def _config_cambiada(self) -> None:
         self._aplicar_cambios_visuales()
-        if hasattr(self, "lienzo"):
+        if self.franjas:
             self._aplicar_visibilidad()
         self._programar_asomo()
         self._reiniciar_brillo()
@@ -399,8 +463,9 @@ class BarraJ:
             return
         self.tema_ui, self.tema_barra = ui, barra
         self.pintor.limpiar()
-        if hasattr(self, "lienzo"):
-            self.lienzo.configure(bg=fondo_barra(barra))
+        if self.franjas:
+            for franja in self.franjas:
+                franja.lienzo.configure(bg=fondo_barra(barra))
             self._recalcular()
             self._despertar_render()
         if hasattr(self, "etiqueta"):
@@ -446,41 +511,15 @@ class BarraJ:
 
     # ----------------------------------------------------------------- barra
     def _construir_barra(self) -> None:
-        self.ventana = tk.Toplevel(self.root)
-        self.ventana.overrideredirect(True)
-        self.ventana.attributes("-topmost", True)
-        self.ventana.geometry(
-            f"{self.ancho}x{self.altura}+{self.x}+{self.base_y - self.altura}"
-        )
-        self.lienzo = tk.Canvas(
-            self.ventana, width=self.ancho, height=self.altura,
-            bg=fondo_barra(self.tema_barra), highlightthickness=0, bd=0,
-        )
-        self.lienzo.pack(fill="both", expand=True)
-        self._item_barra = self.lienzo.create_image(0, 0, anchor="nw")
-        self.ventana.update_idletasks()
-        self.hwnd_barra = hwnd_de(self.ventana)
-        aplicar_estilos(self.hwnd_barra, click_through=True)
-        forzar_topmost(self.hwnd_barra)
-        self.altura_visible = self.altura
+        self._colocar_franjas()
 
     def _fijar_altura(self, altura: int) -> None:
-        """Ajusta cuánta barra asoma por el borde inferior (0 = oculta)."""
-        altura = max(0, min(self.altura, altura))
-        self.altura_visible = altura
-        if altura == 0:
-            try:
-                self.ventana.withdraw()
-            except tk.TclError:
-                pass
-            return
-        try:
-            self.ventana.deiconify()
-            self.ventana.geometry(f"{self.ancho}x{altura}+{self.x}+{self.base_y - altura}")
-        except tk.TclError:
-            return
-        forzar_topmost(self.hwnd_barra)
-        self._despertar_render()
+        """Ajusta cuánta barra asoma por el borde inferior (0 = oculta), a 96 ppp."""
+        self.altura_visible = max(0, min(self.altura, altura))
+        for franja in self.franjas:
+            franja.mostrar(self.altura_visible)
+        if self.altura_visible:
+            self._despertar_render()
 
     def _animar_altura(self, destino: int) -> None:
         if self.animacion_id is not None:
@@ -501,7 +540,7 @@ class BarraJ:
         paso()
 
     def _aplicar_visibilidad(self) -> None:
-        if not hasattr(self, "ventana"):
+        if not self.franjas:
             return
         self.desde_cuando_encima = None
         self.ocultar_a_partir_de = None
@@ -540,21 +579,18 @@ class BarraJ:
         Se mide con el rectángulo REAL de la ventana de la barra que da Windows,
         no con la geometría que le pedimos, por si el escalado la desplaza.
         """
-        x0, y0, ancho_real = self.x, self.base_y - self.altura, self.ancho
-        if hasattr(self, "hwnd_barra") and self.altura_visible > 0:
-            rect = rect_ventana(self.hwnd_barra)
-            if rect:
-                x0, ancho_real = rect[0], rect[2] - rect[0]
-                y0 = rect[3] - self.altura
-        escala = ancho_real / self.ancho if self.ancho else 1.0
-        punta = max(0.0, min(self.ancho - 0.5, self.px_borde - 0.5))
+        indice, dentro = self._punta()
+        if self.franjas:
+            izq, arriba, der, _ = self.franjas[indice].rect()
+        else:                               # primer arranque, con Configurar abierto
+            izq, _, der, arriba = self.elegidos[indice].trabajo
         # floor, no round: round() de Python redondea al par (376,5 -> 376 pero
         # 383,5 -> 384) y el mismo píxel caería a un lado u otro según la posición.
-        return int(math.floor(x0 + punta * escala)), y0 - 2
+        escala = (der - izq) / self.elegidos[indice].ancho
+        return int(math.floor(izq + dentro * escala)), arriba - 2
 
     def limites_barra(self, _x: int = 0, _y: int = 0) -> tuple[int, int, int, int]:
-        _, arriba, _, _ = area_monitor(self.x + 1, self.base_y - 1)
-        return self.x, arriba, self.x + self.ancho, self.base_y
+        return self.monitor_punta().trabajo
 
     # -------------------------------------------------------------- progreso
     def _trabajo_restante(self) -> float:
@@ -619,7 +655,7 @@ class BarraJ:
             self._render_id = self.root.after(espera, self._bucle_render)
 
     def _despertar_render(self) -> None:
-        if not hasattr(self, "lienzo"):
+        if not self.franjas:
             return
         if self._render_id is not None:
             try:
@@ -651,12 +687,18 @@ class BarraJ:
         if self.px_borde < self.px_real:
             segmentos = recortar_segmentos(segmentos, self.px_borde)
         estela = int(BRILLO_ANCHO * ESTELA_SALTO) if self._salto is not None else BRILLO_ANCHO
-        img = self.pintor.pintar(
-            self.ancho, self.altura, fondo_barra(self.tema_barra), segmentos,
-            self.progreso_real, ahora, brillo, self.px_borde, self.marcas, estela,
-        )
-        self._foto = ImageTk.PhotoImage(img)
-        self.lienzo.itemconfigure(self._item_barra, image=self._foto)
+        fondo, n = fondo_barra(self.tema_barra), len(self.franjas)
+        for i, franja in enumerate(self.franjas):
+            # Cada franja pinta la barra entera a la escala de su monitor y
+            # enseña su trozo: el brillo pasa de una a otra sin cortes.
+            k = n * franja.ancho / self.ancho
+            franja.pintar(self.pintor.pintar(
+                n * franja.ancho, franja.alto, fondo,
+                [(redondear(x0 * k), redondear(x1 * k), e) for x0, x1, e in segmentos],
+                self.progreso_real, ahora, brillo, redondear(self.px_borde * k),
+                [redondear(m * k) for m in self.marcas], redondear(estela * franja.monitor.escala),
+                recorte=(i * franja.ancho, (i + 1) * franja.ancho),
+            ))
         if self.pulso_inicio is not None or self._salto is not None:
             return INTERVALO_ANIMACION_MS
         if any(s[2]["tipo"] == "movimiento" for s in self.segmentos):
@@ -802,6 +844,7 @@ class BarraJ:
             ahora = datetime.now()
             self._recargar_preferencias()
             self._actualizar_temas()
+            self._vigilar_monitores()
             if self.en_espera:
                 self._gestionar_espera(ahora)
                 return
@@ -863,6 +906,15 @@ class BarraJ:
                     tx("aviso.descanso_contado", tiempo=formatear_corto(contado))
                 )
             return
+
+        # En una llamada o viendo algo a pantalla completa no se toca el ratón,
+        # pero no es un descanso. Al acabar, la cuenta empieza desde ese momento.
+        if inactivo >= INACTIVO_MIRAR_S and self.cfg["inactividad"] and (
+            winapi.pantalla_completa() or winapi.micro_o_camara_en_uso()
+        ):
+            self._ocupado_hasta = ahora
+        if self._ocupado_hasta is not None:
+            inactivo = min(inactivo, max(0.0, (ahora - self._ocupado_hasta).total_seconds()))
 
         if (
             self.cfg["inactividad"]
@@ -958,21 +1010,19 @@ class BarraJ:
         datos = {
             "dpi_modo": winapi.MODO_DPI,
             "modo_aviso": burbuja.modo,
-            "barra_pedida": [self.x, self.base_y - self.altura, self.ancho, self.altura],
+            "monitores": [m._asdict() for m in self.elegidos],
+            "barra_ancho": self.ancho,
             "px_borde": self.px_borde,
             "px_real": self.px_real,
             "punta_calculada": list(self.punta_en_pantalla()),
             "cursor": list(posicion_cursor()),
             "punta_colita": list(burbuja.punta_pantalla),
         }
-        if hasattr(self, "hwnd_barra"):
-            datos["barra_real"] = rect_ventana(self.hwnd_barra)
-            datos["barra_dpi"] = dpi_ventana(self.hwnd_barra)
-            try:
-                datos["barra_tk"] = [self.ventana.winfo_rootx(), self.ventana.winfo_rooty(),
-                                     self.ventana.winfo_width(), self.ventana.winfo_height()]
-            except tk.TclError:
-                pass
+        franja = self.franjas[self._punta()[0]] if self.franjas else None
+        if franja:
+            datos["barra_pedida"] = [franja.x, franja.base_y - franja.alto, franja.ancho, franja.alto]
+            datos["barra_real"] = rect_ventana(franja.hwnd)
+            datos["barra_dpi"] = dpi_ventana(franja.hwnd)
         datos["burbuja_real"] = rect_ventana(burbuja.hwnd)
         datos["burbuja_pedida"] = burbuja.geom
         self._diagnostico("burbuja", datos)
@@ -1007,10 +1057,9 @@ class BarraJ:
                 return
             x, y = posicion_cursor()
             ahora = time.monotonic()
-            en_zona = (
-                self.base_y - max(self.altura, ZONA_DETECCION) - 1 <= y < self.base_y + 1
-                and self.x <= x < self.x + self.ancho
-            )
+            self._seguir_raton(x, y, ahora)
+            franja = next((f for f in self.franjas if f.contiene(x, y, ZONA_DETECCION)), None)
+            en_zona = franja is not None
             if self.cfg["visibilidad"] in ("auto", "asomar", "salto"):
                 self._gestionar_revelado(en_zona, ahora)
 
@@ -1027,8 +1076,8 @@ class BarraJ:
                 self.tooltip.update_idletasks()
                 ancho_tt = self.tooltip.winfo_width()
                 alto_tt = self.tooltip.winfo_height()
-                px = min(max(self.x, x - ancho_tt // 2), self.x + self.ancho - ancho_tt)
-                py = self.base_y - self.altura - alto_tt - 6
+                px = min(max(franja.x, x - ancho_tt // 2), franja.x + franja.ancho - ancho_tt)
+                py = franja.base_y - franja.alto - alto_tt - 6
                 self.tooltip.geometry(f"+{px}+{py}")
                 forzar_topmost(hwnd_de(self.tooltip))
         finally:
@@ -1077,30 +1126,29 @@ class BarraJ:
             self.root.after(INTERVALO_TOPMOST_MS, self._bucle_topmost)
             return
         try:
-            self.ventana.attributes("-topmost", True)
+            for franja in self.franjas:
+                franja.asegurar_encima()
         except tk.TclError:
             return
-        if self.altura_visible > 0:
-            aplicar_estilos(self.hwnd_barra, click_through=True)
-            forzar_topmost(self.hwnd_barra)
         self.root.after(INTERVALO_TOPMOST_MS, self._bucle_topmost)
 
     # ------------------------------------------------------------------ final
     def lanzar_celebracion(self, cfg: dict, al_terminar) -> None:
         tipo = cfg["celebracion"]
         segundos = cfg["segundos_celebracion"]
+        pantalla = self.monitor_punta().limites
         try:
             if tipo == "emojis":
-                CelebracionEmojis(self.root, segundos, al_terminar)
+                CelebracionEmojis(self.root, pantalla, segundos, al_terminar)
             elif tipo == "emojis_propios":
                 CelebracionEmojis(
-                    self.root, segundos, al_terminar, separar_emojis(cfg["emojis_propios"])
+                    self.root, pantalla, segundos, al_terminar, separar_emojis(cfg["emojis_propios"])
                 )
             elif tipo == "imagen":
-                CelebracionImagen(self.root, segundos, al_terminar, cfg["imagen_ruta"])
+                CelebracionImagen(self.root, pantalla, segundos, al_terminar, cfg["imagen_ruta"])
             elif tipo == "texto":
                 CelebracionTexto(
-                    self.root, segundos, al_terminar, cfg["texto_celebracion"],
+                    self.root, pantalla, segundos, al_terminar, cfg["texto_celebracion"],
                     self._resumen_jornada(), self.tema_ui,
                 )
             elif tipo == "minimalista":
@@ -1114,7 +1162,7 @@ class BarraJ:
             else:
                 self.root.after(500, al_terminar)
         except Exception:
-            CelebracionEmojis(self.root, segundos, al_terminar)
+            CelebracionEmojis(self.root, pantalla, segundos, al_terminar)
 
     def _celebrar(self) -> None:
         try:

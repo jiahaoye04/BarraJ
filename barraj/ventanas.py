@@ -30,6 +30,26 @@ def medir_texto(lienzo: tk.Canvas, texto: str, fuente, ancho: int | None = None)
     return x2 - x1, y2 - y1
 
 
+def fundir(ventana: tk.Toplevel, desde: float, hasta: float, ms: int, despues=None,
+           vigente=lambda: True) -> None:
+    """Cambia la opacidad poco a poco. Se deja a medias si `vigente()` pasa a ser falso."""
+    pasos = max(1, ms // 20)
+
+    def paso(i: int = 0) -> None:
+        if not vigente():
+            return
+        try:
+            ventana.attributes("-alpha", desde + (hasta - desde) * (i / pasos))
+        except tk.TclError:
+            return                          # la ventana ya no existe
+        if i < pasos:
+            ventana.after(20, paso, i + 1)
+        elif despues:
+            despues()
+
+    paso()
+
+
 class VentanaFlotante:
     """Ventana sin bordes, siempre encima, que deja pasar los clics."""
 
@@ -67,21 +87,7 @@ class VentanaFlotante:
             return False
 
     def fundido(self, desde: float, hasta: float, ms: int, despues=None) -> None:
-        pasos = max(1, ms // 20)
-
-        def paso(i: int = 0) -> None:
-            if not self.existe():
-                return
-            try:
-                self.ventana.attributes("-alpha", desde + (hasta - desde) * (i / pasos))
-            except tk.TclError:
-                return
-            if i < pasos:
-                self.root.after(20, paso, i + 1)
-            elif despues:
-                despues()
-
-        paso()
+        fundir(self.ventana, desde, hasta, ms, despues)
 
     def destruir(self) -> None:
         try:
