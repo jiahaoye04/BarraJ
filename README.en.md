@@ -2,7 +2,7 @@
 
 # BarraJ
 
-![Version](https://img.shields.io/badge/version-3.1.0-2f81f7)
+![Version](https://img.shields.io/badge/version-3.2.0-2f81f7)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011-555555)
 ![Dependencies](https://img.shields.io/badge/dependencies-pystray%20%C2%B7%20pillow-2e8b57)
@@ -22,14 +22,13 @@ doesn't get in the way: clicks go straight through.
 > **The app is in Spanish for now.** This page gives the labels as they appear
 > on screen, with a translation.
 
-> ### 🆕 New in 3.1 · “Color” (Colour)
+> ### 🆕 New in 3.2 · “Monitores” (Monitors)
 >
-> **Random colours** every workday, with dice 🎲 and favourites. **Gradients of
-> up to 5 colours**, **eight themes** and a generator to create your own. And
-> bubbles in any colour you like, with colour emojis.
+> The bar on **the monitor you choose**, **following the mouse** or **chained**
+> across all your screens. And **calls** no longer count as breaks.
 >
-> [Read the release notes →](docs/notas-de-version/3.1.0.en.md) ·
-> [New in 3.0 →](docs/notas-de-version/3.0.0.en.md)
+> [Read the release notes →](docs/notas-de-version/3.2.0.en.md) ·
+> [New in 3.1 →](docs/notas-de-version/3.1.0.en.md)
 
 ---
 
@@ -167,8 +166,11 @@ finish**.
 
 Optional, in **Configurar → General**. If you don't touch the mouse or keyboard
 for N minutes, the bar switches to break **from your last movement**. When you
-return, a bubble tells you how much it counted. Was it a meeting? Use
-**Deshacer descanso automático** in the tray.
+return, a bubble tells you how much it counted.
+
+Breaks are not marked during a **call** (microphone or camera in use) or with
+something in **full screen**. If it still gets it wrong, use **Deshacer descanso
+automático** (undo automatic break) in the tray.
 
 ---
 
@@ -222,7 +224,7 @@ you make it; **Cancelar** (cancel) puts everything back.
 | **Oculta + asomar** (hidden + peek) | It also peeks out by itself every N minutes for a few seconds. |
 | **Oculta + aparecer con cada salto** (hidden + appear with each jump) | Appears 2 s before each jump and hides afterwards. Only with jumps turned on; best with jumps of 10 minutes or more. |
 
-- **Height** from 2 to 8 pixels, and **marks** for each hour worked.
+- **Height** from 2 to 8 pixels, adapted to each display's scaling, and **marks** for each hour worked.
 - **Work colour** and **break colour**, each with its own style:
 
 | Style | What it does |
@@ -239,6 +241,17 @@ you make it; **Cancelar** (cancel) puts everything back.
   for today only. *Guardar esta* saves the style, not the colours: each time you
   get a different gradient of the same family.
 - Animated **preview**.
+
+### Monitores (monitors)
+
+| Option | What it does |
+|---|---|
+| **En un monitor fijo** (fixed) | The one you choose. By default, the main one. |
+| **Siguiendo al ratón** (following the mouse) | Moves to the cursor's monitor once it has been there for a second. |
+| **En varios, en cadena** (chained) | The workday is split equally between the ones you tick, in the order you set. |
+
+If you unplug a chosen monitor, the bar stays on the others or goes back to the
+main one, and returns by itself when you plug it in.
 
 ### Avisos, Celebración and Apariencia
 
@@ -366,7 +379,7 @@ No. The second one closes by itself and, if BarraJ was waiting for the next day,
 opens **Configurar**.
 
 **It marked a break while I was watching a video.**
-Use *Deshacer descanso automático* in the tray. If it happens often, increase the
+That only happens if it isn't in full screen. Use *Deshacer descanso automático* in the tray. If it happens often, increase the
 minutes or turn the option off.
 
 **Does the bar cover right-click menus?**
@@ -377,10 +390,9 @@ than half a second after the menu closes.
 With those that are truly full screen (videos, games with F11). It comes back by
 itself when you leave that mode.
 
-**The bar looks thinner since 2.1.**
-Since 2.1 the bar is drawn in real pixels on scaled displays (125 %, 150 %…), so
-it looks sharper but also slightly thinner. Increase its height in **Configurar →
-Barra**.
+**The bar looks thicker since 3.2.**
+On scaled displays (125 %, 150 %…) the height now adapts to the monitor, so that
+it looks the same on all of them. Lower it in **Configurar → Barra**.
 
 **The bubble doesn't point at the bar or the cursor properly.**
 Create an empty file called `diagnostico.on` in `%APPDATA%\BarraJ\`, wait for a
@@ -437,7 +449,8 @@ backup. You can delete it whenever you like.
 
 | Version | Date | Main changes |
 |---------|------|--------------|
-| **3.1.0** | 2026-12-07 | Random colours, favourites, 5-colour gradients, 8 themes and a generator · [notes](docs/notas-de-version/3.1.0.en.md) |
+| **3.2.0** | 2026-12-07 | Fixed monitor, following the mouse or chained; calls are not breaks · [notes](docs/notas-de-version/3.2.0.en.md) |
+| 3.1.0 | 2026-12-07 | Random colours, favourites, 5-colour gradients, 8 themes and a generator · [notes](docs/notas-de-version/3.1.0.en.md) |
 | 3.0.0 | 2026-12-07 | `BarraJ.exe`, starting with Windows, automatic start, a single name · [notes](docs/notas-de-version/3.0.0.en.md) |
 | 2.1.1 | 2026-12-04 | A short zigzag dismisses bubbles instantly · [notes (Spanish)](docs/notas-de-version/2.1.1.md) |
 | 2.1.0 | 2026-11-19 | Bubbles next to the cursor, shake to dismiss, jumps with a warning, final stretch · [notes (Spanish)](docs/notas-de-version/2.1.0.md) |
