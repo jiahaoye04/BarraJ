@@ -214,7 +214,8 @@ class DialogoConfiguracion(tk.Toplevel):
         return fila + 1
 
     def _pista(self, padre, texto, fila, columnspan=4) -> int:
-        self._lbl(padre, texto, tenue=True, justify="left", wraplength=560).grid(
+        ancho = int(560 * self.winfo_fpixels("1i") / 96)        # igual a cualquier escala
+        self._lbl(padre, texto, tenue=True, justify="left", wraplength=ancho).grid(
             row=fila, column=0, columnspan=columnspan, sticky="w", pady=(0, 2)
         )
         return fila + 1
