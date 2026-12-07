@@ -7,6 +7,7 @@ import subprocess
 import time
 import winreg
 from ctypes import wintypes
+from datetime import datetime
 
 user32 = ctypes.windll.user32
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -15,6 +16,9 @@ user32.GetWindowLongW.restype = ctypes.c_long
 kernel32.CreateMutexW.restype = wintypes.HANDLE
 kernel32.OpenMutexW.restype = wintypes.HANDLE
 kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+kernel32.CreateEventW.restype = wintypes.HANDLE
+kernel32.SetEvent.argtypes = [wintypes.HANDLE]
+kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
 kernel32.GetTickCount.restype = wintypes.DWORD
 user32.FindWindowExW.restype = wintypes.HWND
 user32.MonitorFromPoint.restype = wintypes.HMONITOR
@@ -258,15 +262,86 @@ def mensaje_error(titulo: str, texto: str) -> None:
     user32.MessageBoxW(None, texto, titulo, MB_ICONWARNING)
 
 
-def pantalla_ocupada() -> bool:
-    """True si hay una app a pantalla completa, presentación o sesión bloqueada."""
+class Llamada:
+    """
+    Aviso entre procesos: abrir BarraJ por segunda vez llama a la que ya está
+    abierta, que puede estar esperando en la bandeja sin nada a la vista.
+    """
+
+    def __init__(self, nombre: str = "Local\\BarraJ_llamada") -> None:
+        # Se rearma solo (bManualReset = False): cada llamada se ve una vez.
+        self._evento = kernel32.CreateEventW(None, False, False, nombre)
+
+    def llamar(self) -> None:
+        kernel32.SetEvent(self._evento)
+
+    def recibida(self) -> bool:
+        return kernel32.WaitForSingleObject(self._evento, 0) == 0
+
+
+class WTSINFO(ctypes.Structure):
+    _fields_ = [
+        ("State", wintypes.DWORD), ("SessionId", wintypes.DWORD),
+        ("contadores", wintypes.DWORD * 6),
+        ("WinStationName", wintypes.WCHAR * 32), ("Domain", wintypes.WCHAR * 17),
+        ("UserName", wintypes.WCHAR * 21),
+        ("ConnectTime", ctypes.c_int64), ("DisconnectTime", ctypes.c_int64),
+        ("LastInputTime", ctypes.c_int64), ("LogonTime", ctypes.c_int64),
+        ("CurrentTime", ctypes.c_int64),
+    ]
+
+
+WTS_SESION_ACTUAL = 0xFFFFFFFF
+WTS_SESSION_INFO = 24
+
+
+def hora_inicio_sesion() -> datetime | None:
+    """
+    Cuándo se inició la sesión de Windows. No se usa la hora de arranque del
+    sistema: con el inicio rápido, apagar y encender no la cambia.
+    """
+    datos, tamano = ctypes.c_void_p(), wintypes.DWORD()
+    try:
+        wts = ctypes.WinDLL("wtsapi32")
+        wts.WTSQuerySessionInformationW.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, ctypes.c_int,
+            ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.DWORD),
+        ]
+        wts.WTSFreeMemory.argtypes = [ctypes.c_void_p]
+        if not wts.WTSQuerySessionInformationW(
+            None, WTS_SESION_ACTUAL, WTS_SESSION_INFO, ctypes.byref(datos), ctypes.byref(tamano)
+        ):
+            return None
+        try:
+            if tamano.value < ctypes.sizeof(WTSINFO):
+                return None
+            filetime = ctypes.cast(datos, ctypes.POINTER(WTSINFO)).contents.LogonTime
+        finally:
+            wts.WTSFreeMemory(datos)
+        if filetime <= 0:
+            return None
+        return datetime.fromtimestamp(filetime / 1e7 - 11644473600)     # de 1601 a 1970
+    except (AttributeError, OSError, ValueError, OverflowError):
+        return None
+
+
+def _estado_notificaciones() -> int:
     estado = ctypes.c_int(0)
     try:
         if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(estado)) != 0:
-            return False
+            return 0
     except (AttributeError, OSError):
-        return False
-    return estado.value in ESTADOS_OCUPADO
+        return 0
+    return estado.value
+
+
+def sesion_bloqueada() -> bool:
+    return _estado_notificaciones() == 1
+
+
+def pantalla_ocupada() -> bool:
+    """True si hay una app a pantalla completa, presentación o sesión bloqueada."""
+    return _estado_notificaciones() in ESTADOS_OCUPADO
 
 
 def barra_titulo_oscura(hwnd: int, oscura: bool) -> None:

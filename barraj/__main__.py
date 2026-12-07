@@ -4,11 +4,15 @@ import sys
 
 
 def main() -> None:
-    from . import migracion, winapi
+    from . import inicio_windows, migracion, winapi
     from .textos import tx
     from .version import NOMBRE_APP
 
+    con_windows = inicio_windows.ARGUMENTO in sys.argv[1:]
+    llamada = winapi.Llamada()
     if not winapi.es_unica_instancia():
+        if not con_windows:
+            llamada.llamar()            # la que está abierta atiende
         sys.exit(0)
     try:
         import PIL  # noqa: F401
@@ -23,11 +27,12 @@ def main() -> None:
         winapi.mensaje_error(NOMBRE_APP, tx("arranque.version_antigua"))
         sys.exit(1)
     migracion.migrar()
+    inicio_windows.reparar()
 
     winapi.activar_dpi_por_monitor()    # antes de crear cualquier ventana
 
     from .barra import BarraJ
-    BarraJ().ejecutar()
+    BarraJ(con_windows, llamada).ejecutar()
 
 
 if __name__ == "__main__":

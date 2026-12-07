@@ -53,6 +53,7 @@ def config_por_defecto() -> dict:
         "color_extra": COLOR_EXTRA_DEF,
         "inactividad": False,
         "inactividad_min": 10,
+        "empezar_sola": False,
         "visibilidad": "siempre",
         "asomar_cada_min": 15,
         "asomar_seg": 5,
@@ -159,6 +160,7 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     c["color_extra"] = color_valido(d.get("color_extra"), base["color_extra"])
     c["inactividad"] = bool(d.get("inactividad", base["inactividad"]))
     c["inactividad_min"] = entero(d.get("inactividad_min"), 1, 240, base["inactividad_min"])
+    c["empezar_sola"] = bool(d.get("empezar_sola", base["empezar_sola"]))
     c["visibilidad"] = _opcion(d.get("visibilidad"), VISIBILIDADES, base["visibilidad"])
     c["asomar_cada_min"] = entero(d.get("asomar_cada_min"), 1, 240, base["asomar_cada_min"])
     c["asomar_seg"] = entero(d.get("asomar_seg"), 1, 120, base["asomar_seg"])

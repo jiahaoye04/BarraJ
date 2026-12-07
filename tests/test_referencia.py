@@ -44,6 +44,15 @@ def api_actual() -> SimpleNamespace:
             if not nombre.startswith("_"):
                 setattr(api, nombre, getattr(modulo, nombre))
     api.jornada = _jornada
+
+    def normalizar_config(datos, base=None):
+        if base is not None:
+            base = {"empezar_sola": False, **base}
+        c = config.normalizar_config(datos, base)
+        c.pop("empezar_sola")               # nueva en la 3.0
+        return c
+
+    api.normalizar_config = normalizar_config
     api.temas = lambda: None            # tienen su propia prueba
     api.paletas = lambda: None
     return api

@@ -8,11 +8,11 @@ import random
 import sys
 import time
 import tkinter as tk
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from PIL import ImageTk
 
-from . import estado, rutas, tiempo, winapi
+from . import estado, inicio_windows, rutas, tiempo, winapi
 from .animacion import (
     BRILLO_ATAQUE, BRILLO_CAIDA, BRILLO_MANTENER, duracion_salto, envolvente_brillo, respiracion,
     suavizar_salida,
@@ -57,7 +57,7 @@ INTERVALO_TOPMOST_MS = 500
 
 
 class BarraJ:
-    def __init__(self) -> None:
+    def __init__(self, con_windows: bool = False, llamada: winapi.Llamada | None = None) -> None:
         self.root = tk.Tk()
         self.root.withdraw()
         self._calcular_geometria()
@@ -70,6 +70,12 @@ class BarraJ:
         self._dialogo_abierto = False
         self._celebracion_pendiente = False
         self._avisado_sin_guardar = False
+
+        # En espera: sin jornada y sin barra, solo el icono, hasta el día nuevo
+        self.en_espera = False
+        self._dia_cerrado: date | None = None   # None = se puede empezar ya
+        self._ultima_actividad = datetime.now()
+        self._llamada = llamada
 
         self.tema_ui = tema_efectivo_app(self.cfg)
         self.tema_barra = tema_efectivo_barra(self.cfg)
@@ -114,8 +120,17 @@ class BarraJ:
         self.burbujas = GestorBurbujas(self)
 
         if not self._cargar_estado():
-            if not self.pedir_configuracion():
-                sys.exit(0)
+            if con_windows:
+                # Windows puede abrirla con la sesión aún bloqueada (reinicio
+                # nocturno por actualizaciones): se espera a que haya alguien.
+                self.en_espera = True
+                if self.jornada.cerrada:        # reinicio con el día ya hecho
+                    self._dia_cerrado = self._ultima_actividad.date()
+                self.jornada = Jornada()
+            else:
+                self.jornada = Jornada()
+                if not self.pedir_configuracion():
+                    sys.exit(0)
 
         self._resolver_curva()
         self._actualizar_temas(forzar=True)
@@ -183,6 +198,9 @@ class BarraJ:
         leido = estado.cargar(self.preferencias, datetime.now().date())
         if leido is None:
             return False
+        if leido[0].cerrada:
+            self.jornada = leido[0]
+            return False
         self.jornada, self.cfg = leido
         if self.jornada.completada and self.cfg["al_completar"] == "cerrar":
             self._celebracion_pendiente = True
@@ -199,12 +217,12 @@ class BarraJ:
         self._avisado_sin_guardar = not guardado
 
     # --------------------------------------------------------- configuración
-    def pedir_configuracion(self) -> bool:
+    def pedir_configuracion(self, hora: datetime | None = None) -> bool:
         if self._dialogo_abierto:
             return False
         self._dialogo_abierto = True
-        ahora = datetime.now()
-        inicio_def = (self.jornada.inicio or ahora).strftime("%H:%M")
+        inicio_def = (self.jornada.inicio or hora or datetime.now()).strftime("%H:%M")
+        con_windows = inicio_windows.activado()
         previa = copy.deepcopy(self.cfg)
         cfg_dialogo = copy.deepcopy(self.cfg)
         if cfg_dialogo["curva"] is None:
@@ -215,6 +233,7 @@ class BarraJ:
             al_previsualizar=self._previsualizar,
             al_probar_celebracion=self._probar_celebracion,
             al_probar_aviso=self._probar_aviso,
+            con_windows=con_windows,
         )
         self.root.wait_window(dialogo)
         self._dialogo_abierto = False
@@ -230,11 +249,71 @@ class BarraJ:
         if recordar:
             self._comprobar_guardado(guardar_preferencias(self.cfg))
             self.preferencias = copy.deepcopy(self.cfg)
+        elif nueva["empezar_sola"] != self.preferencias["empezar_sola"]:
+            # Solo tiene sentido para otros días: se recuerda siempre.
+            self.preferencias["empezar_sola"] = nueva["empezar_sola"]
+            self._comprobar_guardado(guardar_preferencias(self.preferencias))
+        if dialogo.con_windows != con_windows and not inicio_windows.fijar(dialogo.con_windows):
+            self._avisar(tx("aviso.sin_inicio_windows"), respetar=False)
 
-        self.jornada.fijar_inicio(ahora.replace(hour=hi, minute=mi, second=0, microsecond=0))
-
+        # Al corregir una jornada que empezó ayer, la hora es de ayer.
+        dia = self.jornada.inicio or datetime.now()
+        self.jornada.fijar_inicio(dia.replace(hour=hi, minute=mi, second=0, microsecond=0))
+        self._salir_de_espera()
         self._jornada_cambiada()
         return True
+
+    # -------------------------------------------------------------- día nuevo
+    def _esperar_dia_nuevo(self, dia: date | None) -> None:
+        """Deja la jornada y se queda en la bandeja, sin barra."""
+        self.jornada = Jornada()
+        self.cfg = copy.deepcopy(self.preferencias)     # lo de «solo hoy» acaba aquí
+        self._resolver_curva()
+        self.en_espera = True
+        self._dia_cerrado = dia
+        self._celebracion_pendiente = False
+        self._ignorar_inactividad = False
+        self.px_visible = None
+        self._salto = None
+        self.pulso_inicio = None
+        self.tooltip.withdraw()
+        self.tooltip_visible = False
+        self._config_cambiada()
+
+    def _salir_de_espera(self) -> None:
+        if not self.en_espera:
+            return
+        self.en_espera = False
+        self._calcular_geometria()          # de un día a otro pueden cambiar las pantallas
+        self.lienzo.configure(width=self.ancho)
+
+    def _gestionar_espera(self, ahora: datetime) -> None:
+        llamada = self._llamada is not None and self._llamada.recibida()
+        if self._dialogo_abierto:
+            return
+        if llamada:
+            self.root.after(0, self.pedir_configuracion)
+            return
+        if self._dia_cerrado and tiempo.ha_pasado_la_noche(
+            self._dia_cerrado, ahora, self._ultima_actividad
+        ):
+            self._dia_cerrado = None
+        if segundos_inactivo() >= 3 or winapi.sesion_bloqueada():
+            return
+        self._ultima_actividad = ahora
+        if self._dia_cerrado is None and ahora.hour >= tiempo.HORA_MINIMA_AUTO:
+            self._dia_cerrado = ahora.date()            # se ofrece una vez al día
+            self.root.after(0, self._empezar_dia)
+
+    def _empezar_dia(self) -> None:
+        hora = tiempo.hora_de_empezar(datetime.now(), winapi.hora_inicio_sesion())
+        if not self.cfg["empezar_sola"]:
+            self.pedir_configuracion(hora)
+            return
+        self.jornada.fijar_inicio(hora)
+        self._salir_de_espera()
+        self._jornada_cambiada()
+        self._avisar(tx("aviso.empezada", hora=hora.strftime("%H:%M")))
 
     def _jornada_cambiada(self) -> None:
         """Tras cambiar la configuración del día: la aplica y la guarda."""
@@ -394,7 +473,8 @@ class BarraJ:
             except (tk.TclError, ValueError):
                 pass
             self.animacion_id = None
-        self._fijar_altura(self.altura if self.cfg["visibilidad"] == "siempre" else 0)
+        visible = self.cfg["visibilidad"] == "siempre" and not self.en_espera
+        self._fijar_altura(self.altura if visible else 0)
 
     def asomar(self, segundos: float) -> None:
         """Muestra la barra un rato aunque esté en modo oculto."""
@@ -682,6 +762,24 @@ class BarraJ:
             ahora = datetime.now()
             self._recargar_preferencias()
             self._actualizar_temas()
+            if self.en_espera:
+                self._gestionar_espera(ahora)
+                return
+            if tiempo.ha_pasado_la_noche(
+                self.jornada.inicio.date(), ahora, self._ultima_actividad
+            ):
+                # El equipo se suspendió con la jornada a medias: la noche no
+                # es trabajo. Se cierra la de ayer y empieza un día nuevo. Con
+                # Configurar abierto se espera a que se cierre.
+                if not self._dialogo_abierto:
+                    estado.borrar()
+                    self._esperar_dia_nuevo(None)
+                return
+            self._ultima_actividad = max(
+                self._ultima_actividad, ahora - timedelta(seconds=segundos_inactivo())
+            )
+            if self._llamada:
+                self._llamada.recibida()        # con la barra a la vista no hace falta
             self._gestionar_inactividad(ahora)
             self._recalcular()
             if self.tooltip_visible:
@@ -865,6 +963,8 @@ class BarraJ:
     # ------------------------------------------------------------------ hover
     def _bucle_hover(self) -> None:
         try:
+            if self.en_espera:
+                return
             x, y = posicion_cursor()
             ahora = time.monotonic()
             en_zona = (
@@ -984,8 +1084,14 @@ class BarraJ:
             pass
 
         def al_terminar() -> None:
+            if self.en_espera:
+                return                      # se suspendió en plena celebración
             if self.cfg["al_completar"] == "cerrar":
-                self.terminar()
+                if not inicio_windows.activado():
+                    self.terminar()
+                self.jornada.cerrada = True
+                self._guardar_estado()
+                self._esperar_dia_nuevo(datetime.now().date())
             else:
                 self._recalcular()
                 self._despertar_render()
@@ -1003,6 +1109,8 @@ class BarraJ:
             self.bandeja.actualizar_menu()
 
     def alternar_modo(self) -> None:
+        if self.en_espera:
+            return
         self.jornada.alternar_modo(datetime.now())
         self._guardar_estado()
         self._recalcular()
@@ -1011,6 +1119,8 @@ class BarraJ:
         self._actualizar_menu()
 
     def alternar_silencio(self) -> None:
+        if self.en_espera:
+            return
         self.jornada.silenciado = not self.jornada.silenciado
         self._guardar_estado()
         self._actualizar_menu()

@@ -16,6 +16,7 @@ class Jornada:
     # Tramos: [(datetime_desde, modo), ...] en orden cronológico.
     tramos: list[tuple[datetime, str]] = field(default_factory=list)
     completada: bool = False
+    cerrada: bool = False                   # ya celebrada: BarraJ espera al día siguiente
     hitos_disparados: set[str] = field(default_factory=set)
     descansos_avisados: set[str] = field(default_factory=set)
     silenciado: bool = False
@@ -143,6 +144,7 @@ class Jornada:
             "tramos": [{"desde": d.isoformat(), "modo": m} for d, m in self.tramos],
             "config": cfg,
             "completada": self.completada,
+            "cerrada": self.cerrada,
             "hitos_disparados": sorted(self.hitos_disparados),
             "descansos_avisados": sorted(self.descansos_avisados),
             "silenciado": self.silenciado,
@@ -172,6 +174,7 @@ def desde_dict(datos, preferencias: dict, hoy) -> tuple[Jornada, dict] | None:
         inicio=inicio,
         tramos=tiempo.normalizar_tramos(tramos),
         completada=bool(datos.get("completada", False)),
+        cerrada=bool(datos.get("cerrada", False)),
         hitos_disparados=set(datos.get("hitos_disparados") or []),
         descansos_avisados=set(datos.get("descansos_avisados") or []),
         silenciado=bool(datos.get("silenciado", False)),

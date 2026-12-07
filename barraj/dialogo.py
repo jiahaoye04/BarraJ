@@ -45,10 +45,12 @@ class DialogoConfiguracion(tk.Toplevel):
         al_previsualizar=None,
         al_probar_celebracion=None,
         al_probar_aviso=None,
+        con_windows: bool = False,
     ):
         super().__init__(padre)
         self.withdraw()
         self.resultado = None
+        self.con_windows = con_windows
         self.cfg = copy.deepcopy(cfg)
         self.al_previsualizar = al_previsualizar
         self.al_probar_celebracion = al_probar_celebracion
@@ -399,10 +401,24 @@ class DialogoConfiguracion(tk.Toplevel):
         self.spin_inactividad.pack(side="left", padx=4)
         self._lbl(marco, tx("general.descanso_auto_fin")).pack(side="left")
         fila += 1
-        self._pista(
+        fila = self._pista(
             p, tx("general.descanso_auto_pista"),
             fila, columnspan=2,
         )
+
+        fila = self._titulo(p, tx("general.arranque"), fila)
+        self.v_con_windows = tk.BooleanVar(value=self.con_windows)
+        self._check(p, tx("general.con_windows"), self.v_con_windows).grid(
+            row=fila, column=0, columnspan=2, sticky="w"
+        )
+        fila += 1
+        self.v_empezar_sola = tk.BooleanVar(value=c["empezar_sola"])
+        self.check_empezar_sola = self._check(
+            p, tx("general.empezar_sola"), self.v_empezar_sola
+        )
+        self.check_empezar_sola.grid(row=fila, column=0, columnspan=2, sticky="w", padx=(22, 0))
+        fila += 1
+        self._pista(p, tx("general.arranque_pista"), fila, columnspan=2)
 
     def _actualizar_etiqueta_curva(self, *_a) -> None:
         nombre = ORDEN_CURVAS[self.v_curva.get()]
@@ -867,6 +883,7 @@ class DialogoConfiguracion(tk.Toplevel):
         self.label_extra.configure(fg=self.t["texto"] if extra else self.t["texto_tenue"])
 
         estado(self.spin_inactividad, self.v_inactividad.get())
+        estado(self.check_empezar_sola, self.v_con_windows.get())
         asomar = self.v_visibilidad.get() == "asomar"
         estado(self.spin_asomar_cada, asomar)
         estado(self.spin_asomar_seg, asomar)
@@ -918,6 +935,7 @@ class DialogoConfiguracion(tk.Toplevel):
         c["color_extra"] = self.color_extra
         c["inactividad"] = bool(self.v_inactividad.get())
         c["inactividad_min"] = self.spin_inactividad.var.get()
+        c["empezar_sola"] = bool(self.v_empezar_sola.get())
 
         c["visibilidad"] = self.v_visibilidad.get()
         c["asomar_cada_min"] = self.spin_asomar_cada.var.get()
@@ -1044,6 +1062,7 @@ class DialogoConfiguracion(tk.Toplevel):
             self.aviso.configure(text=mensaje)
             self._mostrar_pestana(pestana)
             return
+        self.con_windows = bool(self.v_con_windows.get())
         self.resultado = (texto_inicio, c, bool(self.v_recordar.get()))
         self._cerrar()
 

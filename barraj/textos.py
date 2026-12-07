@@ -60,6 +60,14 @@ ES = {
         "(un vídeo, una reunión), se deshace desde el icono de la bandeja."
     ),
 
+    "general.arranque": "Arranque",
+    "general.con_windows": "Iniciar con Windows",
+    "general.empezar_sola": "Empezar sola con la hora de encendido",
+    "general.arranque_pista": (
+        "También al reanudar el equipo otro día: al acabar la jornada, BarraJ "
+        "espera en la bandeja. La hora se corrige aquí, en Hora de inicio."
+    ),
+
     # ------------------------------------------------------------------ Barra
     "barra.visibilidad": "Visibilidad",
     "barra.vis_siempre": "Siempre visible",
@@ -219,6 +227,11 @@ ES = {
     "resumen.completada": "Jornada completada",
     "resumen.trabajado": "Has trabajado {trabajado}",
     "resumen.descanso": "  ·  descanso {descanso}",
+    "aviso.empezada": (
+        "Jornada empezada a las {hora}. Si no es correcto, cámbialo en Configurar, "
+        "en el icono de la bandeja."
+    ),
+    "aviso.sin_inicio_windows": "No he podido cambiar el inicio con Windows.",
     "aviso.prueba": "Así se verán los avisos.",
     "aviso.descanso_contado": (
         "He contado {tiempo} como descanso. Si no lo era, deshazlo desde la bandeja."

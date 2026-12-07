@@ -179,3 +179,29 @@ def hito_cumplido(hito: dict, trabajado_s: float, objetivo: float) -> bool:
     if hito["tipo"] == "trabajado":
         return trabajado_s >= v
     return objetivo > v and objetivo - trabajado_s <= v         # restante
+
+
+# --------------------------------------------------------------------------
+# Día nuevo sin cerrar la aplicación (equipo suspendido por la noche)
+# --------------------------------------------------------------------------
+PAUSA_NOCHE = timedelta(hours=3)            # sin tocar el equipo: ha habido noche de por medio
+HORA_MINIMA_AUTO = 5                        # antes de las 5:00 no se empieza un día sin pedirlo
+MARGEN_SESION = timedelta(minutes=15)       # la hora de inicio de sesión vale si es reciente
+
+
+def ha_pasado_la_noche(dia, ahora: datetime, ultima_actividad: datetime) -> bool:
+    """
+    True si ya es otro día y hubo una pausa larga. Sin la pausa, quien trabaja
+    pasada la medianoche perdería su jornada a las 00:00.
+    """
+    return ahora.date() != dia and ahora - ultima_actividad >= PAUSA_NOCHE
+
+
+def hora_de_empezar(ahora: datetime, sesion: datetime | None) -> datetime:
+    """
+    Hora de inicio propuesta: la de inicio de sesión si acaba de iniciarse; si
+    no (al reanudar, o tras un reinicio nocturno por actualizaciones), ahora.
+    """
+    if sesion and timedelta(0) <= ahora - sesion <= MARGEN_SESION and sesion.date() == ahora.date():
+        ahora = sesion
+    return ahora.replace(second=0, microsecond=0)

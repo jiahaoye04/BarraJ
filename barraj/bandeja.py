@@ -23,9 +23,14 @@ class Bandeja:
         self.app = app
         menu = pystray.Menu(
             pystray.MenuItem(
-                tx("bandeja.cambiar_modo"), self._accion(app.alternar_modo), default=True
+                tx("bandeja.cambiar_modo"), self._accion(app.alternar_modo),
+                default=lambda _item: not app.en_espera,
+                enabled=lambda _item: not app.en_espera,
             ),
-            pystray.MenuItem(tx("bandeja.configurar"), self._accion(app.pedir_configuracion)),
+            pystray.MenuItem(
+                tx("bandeja.configurar"), self._accion(app.pedir_configuracion),
+                default=lambda _item: app.en_espera,
+            ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
                 tx("bandeja.probar_celebracion"),
@@ -34,6 +39,7 @@ class Bandeja:
             pystray.MenuItem(
                 tx("bandeja.silenciar"), self._accion(app.alternar_silencio),
                 checked=lambda _item: app.jornada.silenciado,
+                enabled=lambda _item: not app.en_espera,
             ),
             pystray.MenuItem(
                 tx("bandeja.deshacer_descanso"), self._accion(app.deshacer_descanso_auto),
