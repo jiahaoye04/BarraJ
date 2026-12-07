@@ -9,6 +9,55 @@ Las entradas van de la más nueva a la más antigua.
 
 ---
 
+## 3.1.0 · 2026-12-07 — «Color»
+
+### OKLCH y degradados
+
+- Conversión propia en `color.py`, sin dependencias. Si un color no existe en
+  sRGB se baja el croma por bisección: conserva tono y luminosidad.
+- **Curva cúbica monótona** (Fritsch-Carlson) sobre L, C y H, con el tono
+  desenrollado por el camino más corto. Una Catmull-Rom se pasaba de largo y
+  sacaba tonos que nadie había pedido; una interpolación lineal hacía esquinas.
+- Un gris no tiene tono: toma el del vecino más cercano. Sin eso, azul → blanco
+  pasaba por morado.
+- Se calculan 512 colores y se estiran al ancho de la barra. Calcular 3.840
+  píxeles en Python se notaba al cambiar un color.
+
+### Azar
+
+- Se genera, se comprueba y, si no sirve, se repite: colores distintos entre sí
+  (ΔE ≥ 0,06), legibles sobre la barra (contraste ≥ 1,8) y descanso separado
+  del trabajo (ΔE ≥ 0,08). La separación se mide **a lo largo de los dos
+  degradados**, no solo en sus paradas.
+- La luminosidad depende del fondo de la barra: alta sobre fondo oscuro, media
+  sobre claro.
+- Los colores de hoy van en `estado.json` (`azar`), aparte de los configurados.
+  Así «Recordar» no los guarda y al volver a «Los de arriba» siguen ahí.
+- Con el estilo *Plano*, el azar usa *Degradado*.
+
+### Temas
+
+- Un tema es una base, un acento y un tinte; de ahí salen los 17 tokens. Los
+  JSON pueden fijar a mano los que quieran (Terminal, Alto contraste).
+- `generador.PAREJAS` dice qué texto va sobre qué fondo. Las pruebas recorren
+  esa tabla con los temas incluidos y con 1.000 generados.
+- «Mi tema» es uno solo: crear otro lo sustituye.
+
+### Emojis en las burbujas
+
+- Tk los pinta en blanco y negro, así que un texto con emojis se dibuja entero
+  con Pillow. Los demás siguen en Tk, con su suavizado de siempre.
+- Pillow sin Raqm no une las secuencias ZWJ (👨‍💻).
+
+### Pruebas
+
+- `python -m unittest`: 65 pruebas. La comparación con la 2.1.1 ya no incluye
+  los degradados, que cambian a propósito; el estilo plano sigue igual.
+- Aplicación real: conversión de colores de la 3.0, dado, favoritos, origen
+  cambiado en caliente, vista previa, cancelar y burbuja con emoji.
+
+---
+
 ## 3.0.0 · 2026-12-07 — «Cimientos»
 
 Por fuera, casi lo mismo que la 2.1.1. Por dentro, la base para la 3.1, la 3.2
@@ -660,8 +709,7 @@ descansar no retrasaba la hora de salida. Modelo incorrecto para mi horario real
 
 ## Pendiente / ideas
 
-Lo planificado está en la [hoja de ruta](HOJA_DE_RUTA.md): emojis a color en las
-burbujas (3.1), varios monitores y detección de reuniones (3.2) e interfaz
+Lo planificado está en la [hoja de ruta](HOJA_DE_RUTA.md): varios monitores y detección de reuniones (3.2) e interfaz
 nueva (4.0). Aquí queda lo que no tiene versión:
 
 - Probar lo que la 3.0 dejó sin probar (ver arriba).

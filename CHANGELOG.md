@@ -16,6 +16,40 @@ Las decisiones técnicas, en [`docs/NOTAS_TECNICAS.md`](docs/NOTAS_TECNICAS.md).
 
 ---
 
+## [3.1.0] — 2026-12-07 · «Color»
+
+[Notas de la versión completas →](docs/notas-de-version/3.1.0.md)
+
+### Añadido
+
+- **Colores al azar**: un degradado nuevo cada jornada, con armonía análoga,
+  triádica o complementaria dividida. El descanso va siempre en verdes y
+  turquesas, separado del color de trabajo.
+- **Dado 🎲** en Configurar y en la bandeja: otros colores para hoy.
+- **Favoritos**: guardan la receta del degradado, no los colores.
+- **Degradados de 2 a 5 colores** en los estilos Degradado, Cambiante y En
+  movimiento.
+- **Seis temas nuevos**: Medianoche, Sakura, Bosque, Terminal, Café y Alto
+  contraste.
+- **Generador de temas**: desde un color, desde el acento de Windows o al azar.
+- Cada tema sugiere **colores para la barra**.
+- **Color de la burbuja**: del tema, del modo actual o personalizado.
+- **Emojis a color** en las burbujas.
+
+### Cambiado
+
+- Los degradados se mezclan en OKLCH, con curvas suaves. Los extremos no
+  cambian, pero el recorrido es más vivo.
+- `preferencias.json` guarda una lista `colores` en cada estilo, en vez de `c1`
+  y `c2`. Los colores de antes se convierten solos.
+
+### Corregido
+
+- El texto secundario de los temas Claro y Oscuro, y el del botón principal en
+  el Oscuro, no llegaban al contraste AA.
+
+---
+
 ## [3.0.0] — 2026-12-07 · «Cimientos»
 
 [Notas de la versión completas →](docs/notas-de-version/3.0.0.md)
@@ -257,6 +291,7 @@ Primera versión.
 - Tooltip con el tiempo restante.
 - Progreso del día guardado entre reinicios.
 
+[3.1.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v3.1.0
 [3.0.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v3.0.0
 [2.1.1]: https://github.com/jiahaoye04/BarraJ/releases/tag/v2.1.1
 [2.1.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v2.1.0
