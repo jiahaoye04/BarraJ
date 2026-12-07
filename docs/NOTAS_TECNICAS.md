@@ -9,6 +9,110 @@ Las entradas van de la más nueva a la más antigua.
 
 ---
 
+## 3.0.0 · 2026-12-07 — «Cimientos»
+
+Por fuera, casi lo mismo que la 2.1.1. Por dentro, la base para la 3.1, la 3.2
+y la interfaz nueva de la 4.0 (ver la [hoja de ruta](HOJA_DE_RUTA.md)).
+
+### Reparto en módulos
+
+- Un fichero de ~3.800 líneas pasa a ser el paquete `barraj/`. Los módulos de
+  lógica (`tiempo`, `config`, `estado`, `color`, `animacion`, `zigzag`,
+  `pintor`…) no importan `tkinter`, `ctypes`, `winreg` ni `pystray`, y una
+  prueba lo vigila.
+- **Red de seguridad antes de mover nada**: se ejecutó la 2.1.1 con una batería
+  de casos y se guardaron los resultados en `tests/referencia/2.1.1.json`
+  (tramos, marcas, textos, configuración normalizada e imágenes de la barra).
+  Las pruebas comparan el paquete con esa referencia.
+- `BarraJ.pyw` existe porque el registro, `BarraJ.bat` y PyInstaller necesitan
+  un fichero que abrir. `python -m barraj` hace lo mismo.
+
+### Migración desde la 2.x
+
+- **Copiar en vez de mover.** Se copia a `BarraJ.migrando`, se compara byte a
+  byte y se renombra. La carpeta nueva aparece completa o no aparece, y la
+  antigua queda como respaldo. Si falla, esa sesión usa la antigua y se
+  reintenta en el siguiente arranque.
+- **Una 2.x abierta** seguiría escribiendo en la carpeta antigua. La 3.0 la
+  detecta por su mutex y la cierra antes de copiar. No se pierde nada: la 2.x
+  guarda el estado con cada cambio.
+- Por eso las instrucciones ya no dicen «pulsa Terminar primero»: *Terminar*
+  borra el progreso del día.
+
+### Recarga en caliente
+
+- Se mira la fecha y el tamaño de `preferencias.json` una vez por segundo.
+- Solo se aplican **las claves que han cambiado** respecto a lo último leído.
+  Aplicar el fichero entero borraría lo ajustado «solo para hoy».
+- Un fichero a medio escribir o dañado se ignora hasta que se pueda leer.
+
+### Inicio con Windows
+
+- Valor `BarraJ` en `HKCU\…\CurrentVersion\Run`, con `--con-windows` para
+  distinguirlo de una apertura a mano.
+- El Administrador de tareas no borra ese valor al desactivarlo: lo anota en
+  `Explorer\StartupApproved\Run` (primer byte impar). Sin mirarlo, la casilla
+  saldría marcada sin estarlo.
+- Si el destino registrado ya no existe, se corrige al abrir BarraJ a mano.
+- La hora sale de `WTSQuerySessionInformationW` (inicio de sesión), no del
+  arranque del sistema: con el inicio rápido, apagar y encender no la cambia.
+
+### Día nuevo sin cerrar la aplicación
+
+Quien suspende el equipo no reinicia sesión, así que el inicio con Windows no
+se ejecuta por la mañana. Y había un fallo de antes: con la jornada a medias,
+la barra seguía al día siguiente con la noche contada como trabajo.
+
+- **Estado de espera**: solo el icono, sin barra ni jornada. Se entra al acabar
+  con «cerrar» (si está activo el inicio con Windows), al arrancar con Windows
+  y al caducar una jornada.
+- **Una jornada caduca** si ha cambiado la fecha **y** han pasado 3 h sin
+  actividad. Solo con la fecha, se cortaría a medianoche a quien trabaja de
+  noche. Se comprueba antes que nada en el bucle, para que la noche no llegue
+  a contarse ni a celebrarse.
+- **Un día empieza** con la sesión desbloqueada, actividad en los últimos 3 s y
+  a partir de las 5:00. Windows Update puede reiniciar e iniciar sesión de
+  madrugada, sin nadie delante.
+- La hora de inicio de sesión solo vale si es de los últimos 15 minutos. Si no,
+  se usa la actual.
+- La marca `cerrada` en `estado.json` evita que, al reiniciar el mismo día,
+  empiece otra jornada.
+- Sin barra a la vista, abrir BarraJ otra vez no hacía nada. Ahora la segunda
+  instancia avisa a la primera con un evento con nombre, y esta abre
+  Configurar.
+
+### Ejecutable
+
+- PyInstaller 6.22.3 con Python 3.14, en modo carpeta. El modo de un solo
+  fichero arranca más lento y da más falsos positivos en los antivirus.
+- Es una dependencia **solo para compilar** (`empaquetado/requirements.txt`).
+- La acción se puede lanzar a mano para probar el `.zip` antes de publicar. Al
+  publicar, comprueba que la etiqueta coincide con `VERSION`.
+
+### Fallos encontrados por el camino
+
+- `cerrar_jornada.bat` filtraba por línea de comandos y encontraba también su
+  propio PowerShell. Ahora filtra además por nombre de proceso.
+- El ancho de las explicaciones de Configurar estaba en píxeles fijos, sin
+  multiplicar por el escalado.
+- Los `.bat` necesitan finales de línea CRLF: lo fija `.gitattributes`.
+
+### Pruebas
+
+- `python -m unittest`: 44 pruebas. Las del registro usan claves de usar y
+  tirar, nunca el inicio real.
+- En la aplicación real: paso de una 2.1.1 abierta a la 3.0 con datos de
+  prueba, recarga en caliente, saltos, modos ocultos, descanso automático y
+  horas extra.
+- Día nuevo: aplicación real con reloj, inactividad y bloqueo **simulados**.
+- `BarraJ.exe`: abierto con un entorno sin Python en el `PATH`, en una ruta con
+  espacios y eñe.
+- **Sin probar**: un Windows sin Python instalado, una suspensión de verdad de
+  un día para otro, un inicio de sesión real con la casilla activada y la
+  acción de GitHub.
+
+---
+
 ## 2.1.1 · 2026-12-04 — «Al instante»
 
 Tras dos semanas de uso: la sacudida o cerraba tarde o no cerraba. Y en la
@@ -556,16 +660,21 @@ descansar no retrasaba la hora de salida. Modelo incorrecto para mi horario real
 
 ## Pendiente / ideas
 
+Lo planificado está en la [hoja de ruta](HOJA_DE_RUTA.md): emojis a color en las
+burbujas (3.1), varios monitores y detección de reuniones (3.2) e interfaz
+nueva (4.0). Aquí queda lo que no tiene versión:
+
+- Probar lo que la 3.0 dejó sin probar (ver arriba).
 - Confirmar con `diagnostico.log` que la burbuja cuadra con escalados del
   125 % y del 150 %, y con monitores de escalado distinto a la vez.
-- Menú contextual moderno del Explorador de Windows 11: es una ventana XAML de
-  otra clase y puede quedar debajo de la barra. Hay que averiguar su clase en
-  un equipo real y añadirla a `menu_contextual_abierto()`.
-- Emojis a color dentro de las burbujas. Tk los pinta en monocromo; habría que
-  rasterizar las líneas con emojis con Pillow, como en la celebración.
-- Color histórico por tramo: hoy, al cambiar un color se recolorean también
-  los tramos pasados. Haría falta guardar el estilo dentro de cada tramo.
-- Varios monitores: la barra solo vive en el principal (las burbujas junto al
-  cursor ya salen en cualquiera).
-- Empaquetar con PyInstaller y meter acceso directo en `shell:startup`.
-- Detectar reuniones o vídeos para no marcar descanso automático en falso.
+- Salir sin borrar el progreso del día. Hoy *Terminar* siempre lo borra, y para
+  actualizar a media jornada hay que usar el Administrador de tareas.
+- Días laborables para «Empezar sola».
+
+**Descartado**
+
+- Menú contextual moderno de Windows 11 y color histórico por tramo: ver la hoja
+  de ruta.
+- Acceso directo en `shell:startup`: lo sustituye la casilla «Iniciar con
+  Windows».
+- `.exe` de un solo fichero: ver «Ejecutable» en la 3.0.0.

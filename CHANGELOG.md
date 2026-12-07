@@ -16,6 +16,52 @@ Las decisiones técnicas, en [`docs/NOTAS_TECNICAS.md`](docs/NOTAS_TECNICAS.md).
 
 ---
 
+## [3.0.0] — 2026-12-07 · «Cimientos»
+
+[Notas de la versión completas →](docs/notas-de-version/3.0.0.md)
+
+### Añadido
+
+- **`BarraJ.exe`**: funciona sin instalar Python. Una acción de GitHub lo
+  compila y lo adjunta a cada release como `BarraJ-X.Y.Z-windows.zip`.
+- **Iniciar con Windows**, en Configurar → General. Sin permisos de
+  administrador.
+- **Empezar sola con la hora de encendido** (opcional): la jornada empieza sin
+  preguntar y un aviso dice a qué hora.
+- **Espera en la bandeja**: con el inicio con Windows activado, al acabar la
+  jornada BarraJ se queda esperando al día siguiente. Abrirla otra vez mientras
+  espera muestra Configurar.
+- **Recarga en caliente**: los cambios hechos a mano en `preferencias.json` se
+  aplican sin reiniciar, sin perder lo ajustado solo para hoy.
+- Aviso cuando no se puede guardar en el disco.
+- README y notas de versión en inglés.
+- Pruebas automáticas (`python -m unittest`), que comparan los cálculos y el
+  pintado con los de la 2.1.1.
+
+### Cambiado
+
+- La aplicación se llama **BarraJ** en todas partes. `jornada.bat` pasa a ser
+  `BarraJ.bat`; `cerrar_jornada.bat`, `BarraJ-cerrar.bat`; y
+  `barra_jornada.py`, `BarraJ.pyw` con el paquete `barraj/`.
+- Los datos pasan de `%APPDATA%\barra_jornada\` a `%APPDATA%\BarraJ\`. Se
+  **copian solos** en el primer arranque y la carpeta antigua queda como
+  respaldo. Si hay una 2.x abierta, la 3.0 la cierra y sigue con la jornada.
+- El código se reparte en módulos. Temas y paletas están en ficheros JSON, y
+  los textos de la interfaz, en un solo sitio.
+
+### Corregido
+
+- Al suspender el equipo con la jornada a medias, **la noche contaba como
+  trabajo**. Ahora, al volver otro día, empieza una jornada nueva.
+- Un `preferencias.json` dañado se perdía al guardar encima. Ahora se conserva
+  una copia en `preferencias.danado.json`.
+- El gesto para quitar un aviso que se explicaba en Configurar era el de la
+  2.1.0.
+- En pantallas con escalado, las explicaciones de Configurar se partían en más
+  líneas de la cuenta.
+
+---
+
 ## [2.1.1] — 2026-12-04 · «Al instante»
 
 [Notas de la versión completas →](docs/notas-de-version/2.1.1.md)
@@ -211,6 +257,7 @@ Primera versión.
 - Tooltip con el tiempo restante.
 - Progreso del día guardado entre reinicios.
 
+[3.0.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v3.0.0
 [2.1.1]: https://github.com/jiahaoye04/BarraJ/releases/tag/v2.1.1
 [2.1.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v2.1.0
 [2.0.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v2.0.0

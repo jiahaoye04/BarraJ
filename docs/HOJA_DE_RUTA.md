@@ -53,8 +53,8 @@ fuera, la app hace lo mismo que la 2.1.1.
 | Mutex de instancia única | `Local\BarraJornada_instancia_unica` | `Local\BarraJ_instancia_unica` |
 
 - **Migración automática**: en el primer arranque, si existe la carpeta
-  antigua y no la nueva, se mueven `preferencias.json`, `estado.json` y el
-  resto de ficheros. Si algo falla, la carpeta antigua se queda intacta.
+  antigua y no la nueva, se copian `preferencias.json`, `estado.json` y el
+  resto de ficheros. La carpeta antigua se queda intacta, como respaldo.
 - `BarraJ-cerrar.bat` cierra también una instancia antigua que siga abierta.
 
 ### Separación en módulos
@@ -115,6 +115,8 @@ no importa ni `tkinter` ni `ctypes`, para poder probarlo en cualquier sistema.
 - Al arrancar con Windows sale el diálogo de hora de inicio, como siempre.
   Opción: *«Empezar sola con la hora de encendido»*; la hora se corrige
   después desde la bandeja.
+- **Equipo suspendido**: al acabar la jornada, BarraJ espera en la bandeja y
+  empieza un día nuevo cuando se vuelve a usar el equipo.
 
 ### Documentación en dos idiomas
 
@@ -134,7 +136,8 @@ no importa ni `tkinter` ni `ctypes`, para poder probarlo en cualquier sistema.
 - Una instalación de la 2.1.1 en uso pasa a la 3.0.0 **sin perder
   configuración ni el progreso del día**.
 - `grep -ri "barra_jornada\|barra de jornada\|BarraJornada"` solo encuentra
-  la migración y el CHANGELOG.
+  la migración (con `BarraJ-cerrar.bat` y su prueba) y la documentación que
+  habla de la 2.x.
 - `python -m unittest` en verde.
 - El `.exe` arranca en un Windows sin Python instalado.
 
