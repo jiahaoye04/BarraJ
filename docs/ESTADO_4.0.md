@@ -42,7 +42,7 @@ Nada de esto está conectado aún a la barra. `VERSION` sigue en 3.2.0.
    por tipo y línea en el tooltip.
    - La barra llama a `registrar` y `avanzar` con el día en que empezó la
      jornada, después de comprobar si ha pasado la noche, y guarda cada minuto.
-   - `cerrar_jornada` va en *Terminar*, al pasar a la espera y al arrancar sin
+   - `cerrar_dia` va en *Terminar*, al pasar a la espera y al arrancar sin
      jornada de hoy.
    - Abrirla en espera no debe empezar la jornada al guardar.
 3. Textos en `textos.py`; la prueba de textos tiene que mirar también `web/`.

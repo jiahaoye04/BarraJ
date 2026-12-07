@@ -116,10 +116,10 @@ class Horas(unittest.TestCase):
     def test_reabrir_con_la_misma_hora_no_cuenta_dos_veces(self):
         c = cuentas()
         trabajar(c, LUNES, 2)
-        c.cerrar_jornada()                  # Terminar, y vuelta a empezar a las 9
+        c.cerrar_dia()                  # Terminar, y vuelta a empezar a las 9
         trabajar(c, LUNES, 3)
         self.assertEqual(c.directo(LUNES), 3 * 3600)
-        c.cerrar_jornada()
+        c.cerrar_dia()
         trabajar(c, LUNES, 1, desde=15)
         self.assertEqual(c.directo(LUNES), 4 * 3600)
 
@@ -180,7 +180,7 @@ class Avisos(unittest.TestCase):
             if dia.weekday() < 5:
                 for i in range(1, int(8 / paso) + 1):
                     avisos += trabajar(c, dia, i * paso)
-                c.cerrar_jornada()
+                c.cerrar_dia()
                 dias -= 1
             dia += timedelta(days=1)
         return avisos

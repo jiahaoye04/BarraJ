@@ -353,10 +353,10 @@ class Cuentas:
         """Los ratos de trabajo de la jornada en curso, enteros: sustituyen a los de antes."""
         actual = self.estado["actual"]
         if actual and actual["dia"] != dia.isoformat():
-            self.cerrar_jornada()
+            self.cerrar_dia()
         self.estado["actual"] = {"dia": dia.isoformat(), "tramos": unir(tramos)}
 
-    def cerrar_jornada(self) -> None:
+    def cerrar_dia(self) -> None:
         actual = self.estado["actual"]
         if actual:
             previos = self.estado["directo"].get(actual["dia"], [])
