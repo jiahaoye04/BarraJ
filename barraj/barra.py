@@ -323,7 +323,7 @@ class BarraJ:
             )
             aceptado = self._ajustes.esperar()
         except ErrorVentana as error:
-            winapi.mensaje_error(NOMBRE_APP, tx("error.ventana", detalle=error))
+            winapi.mensaje_error(NOMBRE_APP, tx("error.ventana", detalle=error).strip())
             aceptado = None
             if empezar and self.jornada.inicio is None:     # que no se quede sin barra
                 return self._empezar_jornada(hora)

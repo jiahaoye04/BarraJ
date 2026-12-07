@@ -75,6 +75,13 @@ class Puente:
         except (*ERRORES, TypeError):
             self._ventana.destroy()
 
+    def _comprobar_motor(self) -> None:
+        """Sin WebView2, pywebview abre Internet Explorer, y ahí la página no funciona."""
+        import webview
+        if webview.renderer != "edgechromium":
+            self._enviar("fallo", detalle="WebView2")
+            self._ventana.destroy()
+
     def _titulo(self, tema: str) -> None:
         oscura = base_tema(tema) == "oscuro"
         if self._hwnd and oscura != self._oscura:
@@ -186,7 +193,7 @@ def main() -> None:
             background_color=inicial["tokens"]["fondo"], text_select=True,
         )
         threading.Thread(target=puente._escuchar, daemon=True).start()
-        webview.start(gui="edgechromium", private_mode=True)
+        webview.start(puente._comprobar_motor, gui="edgechromium", private_mode=True)
     except Exception as error:
         try:
             escribir(conexion, {"tipo": "fallo", "detalle": f"{type(error).__name__}: {error}"})
