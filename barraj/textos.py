@@ -12,9 +12,7 @@ ES = {
     # ---------------------------------------------------------------- comunes
     "app.titulo_configurar": "{nombre} · v{version}",
     "app.version": "v{version}",
-    "comun.aceptar": "Aceptar",
     "comun.cancelar": "Cancelar",
-    "comun.color": "Color",
     "comun.s": "s",
     "comun.min": "min",
     "comun.px": "px",
@@ -23,109 +21,117 @@ ES = {
     # --------------------------------------------------------------- arranque
     "arranque.faltan_librerias": (
         "Faltan librerías para arrancar ({error}).\n\n"
-        "Instálalas desde una consola con:\npip install pystray pillow"
+        "Instálalas desde una consola con:\npip install pystray pillow pywebview"
     ),
     "arranque.version_antigua": (
         "Hay una versión anterior abierta y no he podido cerrarla.\n\n"
         "Ejecuta BarraJ-cerrar.bat o reinicia el equipo, y vuelve a abrir BarraJ."
     ),
 
-    # --------------------------------------------------------------- pestañas
+    # --------------------------------------------------------- ventana de ajustes
     "pestana.general": "General",
     "pestana.barra": "Barra",
     "pestana.monitores": "Monitores",
     "pestana.avisos": "Avisos",
     "pestana.celebracion": "Celebración",
     "pestana.apariencia": "Apariencia",
+    "pestana.gastos": "Mis gastos",
 
     # ---------------------------------------------------------------- General
+    "general.hoy": "Jornada",
     "general.inicio": "Hora de inicio",
-    "general.duracion": "Trabajo efectivo (h:mm)",
+    "general.inicio_pista": "Se puede corregir en cualquier momento. Los descansos se conservan.",
+    "general.duracion": "Trabajo efectivo",
+    "general.duracion_pista": "Horas y minutos, sin contar los descansos.",
     "general.avance": "Avance de la barra",
-    "general.avance_real": "Real (ritmo constante)",
-    "general.avance_curva": "Equilibrado (lento al principio, rápido al final)",
-    "general.intensidad": "Intensidad de la curva: {nombre}",
+    "general.ritmo": "Ritmo",
+    "general.ritmo_pista": "Equilibrado va lento al principio y rápido al final, que es como se siente el día.",
+    "general.avance_real": "Real",
+    "general.avance_curva": "Equilibrado",
+    "general.intensidad": "Intensidad",
     "curva.Lineal": "Lineal",
     "curva.Suave": "Suave",
     "curva.Media": "Media",
     "curva.Fuerte": "Fuerte",
     "general.completar": "Al completar la jornada",
-    "general.completar_cerrar": "Celebrar y cerrar la barra",
-    "general.completar_extra": "Celebrar y seguir contando horas extra",
+    "general.tras_celebrar": "Después de celebrarlo",
+    "general.completar_cerrar": "Cerrar la barra",
+    "general.completar_extra": "Contar horas extra",
     "general.color_extra": "Color de las horas extra",
     "general.inactividad": "Inactividad",
-    "general.descanso_auto": "Descanso automático tras",
-    "general.descanso_auto_fin": "min sin ratón ni teclado",
+    "general.descanso_auto": "Descanso automático",
+    "general.descanso_auto_tras": "Sin ratón ni teclado durante",
     "general.descanso_auto_pista": (
-        "Cuenta como descanso desde tu último movimiento. Si no lo era, "
-        "se deshace desde el icono de la bandeja. No se marca en una llamada "
-        "(micrófono o cámara en uso) ni con algo a pantalla completa."
+        "Cuenta desde tu último movimiento. No se marca en una llamada ni con algo a "
+        "pantalla completa, y se puede deshacer desde la bandeja."
     ),
-
     "general.arranque": "Arranque",
     "general.con_windows": "Iniciar con Windows",
-    "general.empezar_sola": "Empezar sola con la hora de encendido",
-    "general.arranque_pista": (
-        "También al reanudar el equipo otro día: al acabar la jornada, BarraJ "
-        "espera en la bandeja. La hora se corrige aquí, en Hora de inicio."
-    ),
+    "general.arranque_pista": "Al acabar la jornada, BarraJ espera en la bandeja al día siguiente.",
+    "general.empezar_sola": "Empezar sola",
+    "general.empezar_sola_pista": "Con la hora de encendido, sin preguntar. También al reanudar el equipo otro día.",
 
-    # ------------------------------------------------------------------ Barra
+    # -------------------------------------------------------------- Monitores
     "monitores.donde": "Dónde se ve la barra",
-    "monitores.fijo": "En un monitor fijo:",
-    "monitores.raton": "Siguiendo al ratón",
-    "monitores.raton_pista": "Pasa al monitor del cursor cuando lleva en él un segundo.",
-    "monitores.cadena": "En varios monitores, en cadena",
-    "monitores.cadena_pista": (
-        "La jornada se reparte a partes iguales y la barra pasa de un monitor al "
-        "siguiente, en este orden. Con dos, el primero llega hasta el 50 %."
+    "monitor_modo.fijo": "En un monitor fijo",
+    "monitor_modo.raton": "Siguiendo al ratón",
+    "monitor_modo.cadena": "En varios monitores, en cadena",
+    "monitor_pista.fijo": "Siempre en el mismo.",
+    "monitor_pista.raton": "Pasa al monitor del cursor cuando lleva en él un segundo.",
+    "monitor_pista.cadena": "La jornada se reparte a partes iguales y la barra pasa de uno a otro.",
+    "monitores.tus_monitores": "Tus monitores",
+    "monitores.elige_fijo": "Pulsa el monitor en el que quieres la barra.",
+    "monitores.elige_raton": "La barra estará en el monitor en el que tengas el cursor.",
+    "monitores.elige_cadena": (
+        "Pulsa un monitor para quitarlo de la cadena o volver a ponerlo, al final. "
+        "Se llenan en ese orden."
     ),
-    "monitores.principal": "El principal",
+    "monitores.parte": "{desde}–{hasta} %",
     "monitores.nombre": "Monitor {n} · {ancho} × {alto}",
     "monitores.nombre_principal": "Monitor {n} · {ancho} × {alto} (principal)",
     "monitores.nombre_ausente": "Monitor {n} · {ancho} × {alto} (desconectado)",
-    "monitores.subir": "↑",
-    "monitores.bajar": "↓",
     "monitores.pista": (
         "Si se desconecta un monitor elegido, la barra se queda en los demás o "
-        "vuelve al principal, y regresa sola cuando lo conectes. La altura se "
-        "adapta a la escala de cada pantalla."
+        "vuelve al principal, y regresa sola cuando lo conectes."
     ),
 
+    # ------------------------------------------------------------------ Barra
     "barra.visibilidad": "Visibilidad",
     "barra.vis_siempre": "Siempre visible",
-    "barra.vis_auto": "Oculta; aparece al pasar el ratón por abajo",
-    "barra.vis_asomar": "Al pasar el ratón + asomar cada",
-    "barra.vis_asomar_durante": "min durante",
-    "barra.vis_salto": "Al pasar el ratón + aparecer con cada salto",
-    "barra.vis_salto_pista": (
-        "Aparece antes de cada salto y se esconde al terminar. Necesita el avance por "
-        "saltos (pestaña Apariencia); mejor con saltos de 10 min o más."
-    ),
+    "barra.vis_auto": "Oculta",
+    "barra.vis_auto_pista": "Aparece al llevar el ratón al borde de abajo.",
+    "barra.vis_asomar": "Oculta, y se asoma de vez en cuando",
+    "barra.vis_asomar_pista": "Además de aparecer con el ratón.",
+    "barra.vis_asomar_cada": "Cada",
+    "barra.vis_asomar_durante": "Durante",
+    "barra.vis_salto": "Oculta, y aparece con cada salto",
+    "barra.vis_salto_pista": "Necesita el avance por saltos, en Apariencia. Mejor con saltos de 10 min o más.",
     "barra.tamano": "Tamaño",
     "barra.altura": "Altura",
+    "barra.altura_pista": "Se adapta a la escala de cada pantalla.",
     "barra.marcas": "Marca por cada hora trabajada",
     "barra.color_trabajo": "Color en trabajo",
     "barra.color_descanso": "Color en descanso",
     "barra.estilo": "Estilo",
-    "barra.paleta": "Paleta",
-    "barra.elegir_paleta": "Elegir…",
+    "barra.colores": "Colores",
+    "barra.color_n": "Color {n}",
+    "barra.paleta": "Paletas",
     "barra.quitar_color": "−",
     "barra.anadir_color": "+",
     "barra.origen": "Colores de cada jornada",
-    "origen.fijo": "Los de arriba",
-    "origen.aleatorio": "Nuevos al azar",
-    "origen.favoritos": "Al azar, de mis favoritos",
+    "barra.origen_cuales": "Qué colores usar",
+    "origen.fijo": "Los de abajo",
+    "origen.aleatorio": "Al azar",
+    "origen.favoritos": "De mis favoritos",
     "barra.dado": "🎲 Otros colores",
-    "barra.guardar_favorito": "Guardar esta",
-    "barra.quitar_favorito": "Quitar la última",
+    "barra.guardar_favorito": "Guardar en favoritos",
+    "barra.quitar_favorito": "Quitar el último",
     "barra.favoritos": "Favoritos: {n}",
     "barra.origen_pista": (
         "El dado cambia los colores solo hoy. Un favorito guarda el estilo, no los "
         "colores: cada vez sale un degradado distinto de la misma familia."
     ),
-    "barra.restaurar": "Restaurar colores",
-    "barra.vista_previa": "Vista previa",
+    "barra.restaurar": "Restaurar los colores de fábrica",
     "estilo.plano": "Plano",
     "estilo.degradado": "Degradado",
     "estilo.cambiante": "Cambiante",
@@ -140,69 +146,71 @@ ES = {
     "paleta.grafito": "Grafito",
 
     # ----------------------------------------------------------------- Avisos
-    "avisos.mostrar_hitos": "Mostrar avisos de hito en una burbuja",
+    "avisos.hitos": "Hitos",
+    "avisos.mostrar_hitos": "Avisar en momentos de la jornada",
     "avisos.valor_pista": (
-        "Valor: 25 para un % de la jornada; 7:30 o 0:30 para tiempos. "
-        "Los % cuentan trabajo real, no lo que se ve con la curva."
+        "Escribe 25 para un porcentaje, y 7:30 o 0:30 para un tiempo. "
+        "Cuentan trabajo real, no lo que se ve con la curva."
     ),
     "avisos.col_tipo": "Tipo",
     "avisos.col_valor": "Valor",
     "avisos.col_mensaje": "Mensaje",
-    "hito.porcentaje": "% jornada",
+    "hito.porcentaje": "% de la jornada",
     "hito.trabajado": "Trabajado",
     "hito.restante": "Restante",
-    "avisos.anadir": "+ Añadir hito",
+    "avisos.anadir": "Añadir hito",
+    "avisos.quitar": "Quitar",
     "avisos.por_defecto": "Frases por defecto",
     "avisos.probar": "Probar aviso",
     "avisos.frases_pista": (
-        "Varias frases separadas con | → cada día sale una al azar.   "
+        "Separa varias frases con | y cada día saldrá una al azar. "
         "Variables: {restante} {trabajado} {salida} {porcentaje}"
     ),
-    "avisos.donde": "Dónde y cuánto",
-    "avisos.mostrar": "Mostrar",
-    "avisos.en_cursor": "Junto al cursor",
-    "avisos.en_barra": "En la punta de la barra",
+    "avisos.donde": "Burbujas",
+    "avisos.mostrar": "Dónde salen",
+    "posicion.cursor": "Junto al cursor",
+    "posicion.barra": "En la punta de la barra",
     "avisos.duracion": "Duración",
-    "avisos.duracion_auto": "Automática según el texto",
+    "avisos.duracion_pista": "La automática depende del texto: entre 5 y 10 segundos.",
+    "avisos.duracion_auto": "Automática",
     "avisos.duracion_fija": "Fija",
     "avisos.cerrar_pista": (
-        "Los avisos no se pueden pulsar: los clics pasan a la ventana de debajo. "
-        "Para quitar uno antes de tiempo, sacude el ratón a izquierda y derecha "
-        "(→ ← →). Automática: 4 s + 0,3 s por palabra, entre 5 y 10 s."
+        "Las burbujas no se pueden pulsar: los clics pasan a la ventana de debajo. "
+        "Para quitar una antes de tiempo, sacude el ratón a izquierda y derecha."
     ),
     "avisos.color": "Color",
     "burbuja.tema": "Del tema",
     "burbuja.modo": "Del modo actual",
     "burbuja.propio": "Personalizado",
     "avisos.comportamiento": "Comportamiento",
-    "avisos.no_molestar": "No molestar: aplazar avisos y celebración si hay algo a pantalla completa",
-    "avisos.descanso_largo": "Aviso de descanso largo tras",
-    "avisos.descanso_largo_pista": "Variable extra para este mensaje: {descanso}",
+    "avisos.no_molestar": "No molestar",
+    "avisos.no_molestar_pista": "Aplaza los avisos y la celebración si hay algo a pantalla completa.",
+    "avisos.descanso_largo": "Avisar de un descanso largo",
+    "avisos.descanso_largo_tras": "Cuando dure más de",
+    "avisos.descanso_largo_pista": "En este mensaje también puedes usar {descanso}.",
 
     # ------------------------------------------------------------ Celebración
-    "celebracion.estilo": "Estilo de la celebración",
-    "celebracion.emojis": "Emojis (lluvia de emojis, la clásica)",
-    "celebracion.emojis_propios": "Emojis propios",
-    "celebracion.imagen": "Imagen PNG",
-    "celebracion.examinar": "Examinar…",
-    "celebracion.texto": "Texto",
-    "celebracion.minimalista": (
-        "Minimalista (una burbuja discreta, donde salgan los avisos, con el texto de arriba)"
-    ),
+    "celebracion.estilo": "Al completar la jornada",
+    "celebracion.emojis": "Lluvia de emojis",
+    "celebracion.emojis_propios": "Lluvia con tus emojis",
+    "celebracion.imagen": "Lluvia con una imagen",
+    "celebracion.texto": "Tarjeta con un texto",
+    "celebracion.minimalista": "Minimalista",
     "celebracion.ninguna": "Ninguna",
+    "celebracion_pista.emojis": "La clásica.",
+    "celebracion_pista.emojis_propios": "Escríbelos seguidos o separados por espacios.",
+    "celebracion_pista.imagen": "Mejor un PNG con fondo transparente.",
+    "celebracion_pista.minimalista": "Una burbuja discreta, donde salgan los avisos.",
+    "celebracion.examinar": "Examinar…",
+    "celebracion.detalles": "Detalles",
+    "celebracion.mensaje": "Texto",
     "celebracion.duracion": "Duración",
     "celebracion.probar": "Probar celebración",
-    "celebracion.pista": (
-        "Emojis propios: escríbelos seguidos o separados por espacios. "
-        "Imagen: mejor un PNG con fondo transparente; se usa en varios tamaños. "
-        "Si la imagen no se puede abrir, se usa la lluvia de emojis."
-    ),
-    "celebracion.elegir_imagen": "Imagen para la celebración",
     "celebracion.tipo_imagenes": "Imágenes",
     "celebracion.tipo_todos": "Todos",
 
     # ------------------------------------------------------------- Apariencia
-    "apariencia.tema_app": "Tema de la aplicación",
+    "apariencia.tema_app": "Tema",
     "tema_app.sistema": "Sistema",
     "tema_app.claro": "Claro",
     "tema_app.oscuro": "Oscuro",
@@ -213,52 +221,179 @@ ES = {
     "tema_app.cafe": "Café",
     "tema_app.contraste": "Alto contraste",
     "tema_app.propio": "Mi tema",
-    "apariencia.usar_paleta": "Usar sus colores en la barra",
     "apariencia.crear_tema": "Crear mi tema",
-    "apariencia.desde_color": "Desde un color…",
+    "apariencia.crear_tema_pista": "Elige un color y el resto se calcula para que todo se lea bien.",
+    "apariencia.desde_color": "Desde un color",
     "apariencia.desde_windows": "Desde Windows",
     "apariencia.sorprendeme": "Sorpréndeme",
-    "apariencia.tema_app_pista": (
-        "Afecta a este diálogo, al tooltip y a los avisos. Se aplica al momento."
-    ),
-    "apariencia.tema_barra": "Tema de la barra",
+    "apariencia.usar_paleta": "Colores del tema en la barra",
+    "apariencia.usar_paleta_pista": "Cambia los colores de trabajo y descanso por los que van con el tema.",
+    "apariencia.usar": "Usar",
+    "apariencia.tema_barra": "Barra",
+    "apariencia.fondo_barra": "Fondo de la barra",
     "tema_barra.app": "Igual que la app",
-    "tema_barra.sistema": "Sistema (sigue a la barra de tareas de Windows)",
+    "tema_barra.sistema": "Como la barra de tareas",
     "tema_barra.claro": "Claro",
-    "tema_barra.oscuro": "Oscuro (colores un poco atenuados)",
-    "tema_barra.ninguno": "Sin tema (colores tal cual, como en la v1)",
+    "tema_barra.oscuro": "Oscuro",
+    "tema_barra.ninguno": "Sin tema, colores tal cual",
     "apariencia.atenuacion": "Atenuación en oscuro",
+    "apariencia.atenuacion_pista": "Apaga un poco los colores para que no deslumbren.",
     "apariencia.brillo": "Brillo de la punta",
-    "apariencia.brillo_activo": "Brillo al avanzar (estela tipo cometa)",
-    "apariencia.brillo_continuo": "Continuo (en cada píxel que avanza)",
-    "apariencia.cada": "Cada",
+    "apariencia.brillo_activo": "Brillo al avanzar",
+    "apariencia.brillo_activo_pista": "Una estela de cometa en la punta de la barra.",
+    "apariencia.cada": "Cada cuánto",
+    "apariencia.rango_pista": "Con dos valores distintos, cada vez se elige uno al azar entre ellos.",
+    "brillo_modo.continuo": "En cada píxel",
+    "brillo_modo.pixeles": "Por píxeles",
+    "brillo_modo.minutos": "Por minutos",
+    "apariencia.intervalo": "Intervalo",
+    "apariencia.desde": "Desde",
+    "apariencia.hasta": "Hasta",
     "apariencia.a": "a",
     "unidad.pixeles": "píxeles",
     "unidad.minutos": "minutos",
-    "apariencia.saltos": "Avance por saltos: la barra espera y avanza de golpe con cada destello",
-    "apariencia.preaviso": "Preaviso: la cabeza brilla",
-    "apariencia.preaviso_fin": "s antes de saltar",
-    "apariencia.recta": "Recta final: avance normal los últimos",
-    "apariencia.recta_fin": "min (0 = nunca)",
-    "apariencia.brillo_pista": (
-        "Con dos valores distintos, cada pulso elige uno al azar dentro "
-        "de ese rango. Con dos iguales, el intervalo es fijo. "
-        "Los saltos necesitan «Cada … píxeles» o «Cada … minutos»; cuanto "
-        "más tiempo se acumula, más rápido corre la punta."
+    "apariencia.saltos": "Avance por saltos",
+    "apariencia.saltos_pista": "La barra espera y avanza de golpe con cada destello.",
+    "apariencia.preaviso": "Preaviso",
+    "apariencia.preaviso_pista": "La punta brilla antes de saltar.",
+    "apariencia.recta": "Recta final",
+    "apariencia.recta_pista": "Los últimos minutos avanza sin saltos. Con 0, nunca.",
+
+    # ------------------------------------------------------------- Mis gastos
+    "gastos.activo": "Ver qué pagas con cada hora",
+    "gastos.activo_pista": (
+        "Lo que ganas mientras trabajas va pagando tus gastos, uno a uno. "
+        "Los datos se guardan solo en este equipo."
     ),
+    "gastos.periodo": "Del {desde} al {hasta}",
+    "gastos.dia": "{dia} de {mes}",
+    "gastos.mes": "{mes} de {anio}",
+    "gastos.ganado": "ganado",
+    "gastos.pagado_ya": "pagado",
+    "gastos.total": "gastos y cuotas",
+    "gastos.sobra": "quedará libre",
+    "gastos.falta": "faltará",
+    "gastos.ahora": "Ahora pagando: {nombre} ({porcentaje} %)",
+    "gastos.cubiertos": "Gastos cubiertos. Lo que ganas ahora es para ti.",
+    "gastos.sin_gastos": "Añade tus gastos para empezar.",
+    "gastos.deficit": "⚠️ Los gastos superan en {falta} lo que ganas en el periodo.",
+    "gastos.horas": "{directo} con la barra encendida y {auto} completadas con tu horario.",
+    "gastos.sueldo": "Sueldo y horario",
+    "gastos.sueldo_tipo": "Cómo lo sabes",
+    "sueldo.periodo": "Neto al mes",
+    "sueldo.hora": "Por hora",
+    "gastos.neto": "Neto al mes",
+    "gastos.por_hora": "Por hora",
+    "gastos.sale_a": "Este periodo sale a {por_hora} la hora.",
+    "gastos.horario": "Horario",
+    "gastos.horario_pista": (
+        "Horas de trabajo de cada día. Los días que no uses BarraJ se completan con él: "
+        "cuentan como ganados, pero no pagan gastos."
+    ),
+    "dia.0": "Lun",
+    "dia.1": "Mar",
+    "dia.2": "Mié",
+    "dia.3": "Jue",
+    "dia.4": "Vie",
+    "dia.5": "Sáb",
+    "dia.6": "Dom",
+    "mes.1": "enero",
+    "mes.2": "febrero",
+    "mes.3": "marzo",
+    "mes.4": "abril",
+    "mes.5": "mayo",
+    "mes.6": "junio",
+    "mes.7": "julio",
+    "mes.8": "agosto",
+    "mes.9": "septiembre",
+    "mes.10": "octubre",
+    "mes.11": "noviembre",
+    "mes.12": "diciembre",
+    "gastos.dia_inicio": "Día en que empieza el mes",
+    "gastos.dia_inicio_pista": "Por ejemplo, el día en que cobras.",
+    "gastos.gastos": "Gastos",
+    "gastos.nombre": "Nombre",
+    "gastos.importe": "Importe",
+    "gastos.periodicidad": "Cada cuánto se paga",
+    "periodicidad.semanal": "a la semana",
+    "periodicidad.mensual": "al mes",
+    "periodicidad.trimestral": "al trimestre",
+    "periodicidad.anual": "al año",
+    "gastos.vacio": "Todavía no hay gastos. Empieza por el alquiler, una suscripción o el gimnasio.",
+    "gastos.anadir": "Añadir gasto",
+    "gastos.quitar": "Quitar",
+    "gastos.cuesta": "Te cuesta {tiempo} de trabajo este mes ({coste})",
+    "gastos.hecho": "Pagado ✔️ con {tiempo} de trabajo",
+    "gastos.sorteo_pista": "Cada mes se pagan en un orden distinto, al azar. No se sabe cuál toca después.",
+    "gastos.metas": "Metas",
+    "gastos.metas_vacio": "Algo que quieras comprarte. Con fecha, se aparta una cuota cada mes; sin ella, una parte de lo que sobre.",
+    "gastos.anadir_meta": "Añadir meta",
+    "gastos.para_cuando": "Para cuándo",
+    "gastos.sin_fecha": "Sin fecha",
+    "gastos.meta_ahorrado": "{ahorrado} de {importe}",
+    "gastos.meta_conseguida": "¡Conseguida! 🎉",
+    "gastos.meta_cuota": "Cuota de {cuota} este mes",
+    "gastos.meta_estimada": "Unos {cuota} al mes: lista en {mes}",
+    "gastos.meta_sin_sobra": "Este mes no sobra nada para ella",
+    "gastos.meta_no_cabe": "⚠️ La cuota no cabe en lo que sobra. Lo más pronto, {mes}",
+    "gastos.meta_imposible": "⚠️ No sobra nada para ella después de los gastos",
+    "gastos.reparto": "Entre varias metas",
+    "gastos.reparto_pista": "Si no llega para todas.",
+    "reparto.igual": "A partes iguales",
+    "reparto.prioridad": "Por orden",
+    "gastos.parte_libre": "Para las metas sin fecha",
+    "gastos.parte_libre_pista": "Parte de lo que sobra después de los gastos.",
+    "gastos.burbujas": "Avisos",
+    "gastos.avisos": "Avisar en una burbuja",
+    "gastos.avisos_pista": "Al empezar y al terminar de pagar cada gasto.",
 
     # ------------------------------------------------------------ pie y errores
-    "pie.recordar": "Recordar esta configuración para los próximos días",
+    "pie.recordar": "Recordar para los próximos días",
+    "pie.recordar_pista": "Si no, los cambios valen solo para hoy. Mis gastos se guarda siempre.",
+    "pie.guardar": "Guardar",
+    "pie.empezar": "Empezar jornada",
     "error.inicio": "Hora de inicio no válida. Usa 9 o 9:30.",
     "error.duracion": "Duración no válida. Usa 8 o 8:30.",
     "error.hito": "Hito no válido: «{valor}». Usa 25 para % o 0:30 para tiempos.",
     "error.hito_vacio": "vacío",
     "error.imagen": "No encuentro la imagen de la celebración.",
     "error.emojis": "Escribe al menos un emoji propio.",
+    "error.importe": "Importe no válido: «{valor}». Usa 12 o 12,50.",
+    "error.sueldo": "Escribe tu sueldo para poder calcular.",
+    "error.horario": "Escribe las horas de algún día de la semana.",
+    "error.sin_nombre": "A un gasto o meta le falta el nombre.",
+    "error.ventana": (
+        "No he podido abrir la ventana de ajustes.\n\n"
+        "Necesita Microsoft Edge WebView2, que viene con Windows 11. Si falta, "
+        "instálalo desde la web de Microsoft.\n\n{detalle}"
+    ),
+
+    # ---------------------------------------------------- burbujas de Mis gastos
+    # Varias por tipo: cada vez sale una al azar.
+    "burbuja_empieza.1": "Las próximas {tiempo} son para {nombre}",
+    "burbuja_empieza.2": "Ahora toca {nombre}: {tiempo} de trabajo",
+    "burbuja_empieza.3": "Empiezas a pagar {nombre}. Te llevará {tiempo} ⏳",
+    "burbuja_empieza_meta.1": "Ahora trabajas para {nombre} ({k}/{n}) 🎯",
+    "burbuja_empieza_meta.2": "Las próximas {tiempo} van a tu meta: {nombre} ({k}/{n})",
+    "burbuja_pagado.1": "{nombre}, pagado. Este mes ya es tuyo ✔️",
+    "burbuja_pagado.2": "Uno menos: {nombre} ✔️",
+    "burbuja_pagado.3": "{nombre}: cubierto. A por el siguiente 💪",
+    "burbuja_pagados.1": "Pagados de una vez: {nombre} ✔️",
+    "burbuja_pagados.2": "Varios menos: {nombre} ✔️",
+    "burbuja_cuota.1": "Cuota de {nombre} guardada ({k}/{n}) 🐷",
+    "burbuja_cuota.2": "{nombre}, un paso más cerca ({k}/{n})",
+    "burbuja_conseguida.1": "¡Ya te has ganado {nombre}! 🎉",
+    "burbuja_conseguida.2": "Meta conseguida: {nombre} 🏆",
+    "burbuja_todo.1": "Gastos del mes cubiertos. Desde aquí, todo lo que ganas es para ti 💰",
+    "burbuja_todo.2": "Todo pagado este mes. Lo que viene ahora es tuyo 🎈",
+    "burbuja_fuera.1": "Mientras estabas fuera se pagaron: {nombre} 🏖️",
+    "burbuja_fuera.2": "Pagado en tu ausencia: {nombre} 🌴",
+    "comun.y": "{lista} y {ultimo}",
 
     # ---------------------------------------------------------------- bandeja
     "bandeja.cambiar_modo": "Cambiar modo",
     "bandeja.configurar": "Configurar",
+    "bandeja.gastos": "Mis gastos",
     "bandeja.dado": "🎲 Otros colores para hoy",
     "bandeja.guardar_colores": "Guardar estos colores en favoritos",
     "bandeja.probar_celebracion": "Probar celebración",
@@ -274,6 +409,7 @@ ES = {
     "tooltip.de_mas": "  ·  +{tiempo} de más",
     "tooltip.quedan": "  ·  quedan {restante} (salida {salida})",
     "tooltip.silencio": "  ·  avisos en silencio",
+    "tooltip.deficit": "  ⚠️",
 
     # -------------------------------------------------------- resumen y avisos
     "resumen.completada": "Jornada completada",

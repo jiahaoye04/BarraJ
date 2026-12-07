@@ -20,6 +20,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from . import rutas
 from .config import entero, escribir_json, leer_o_apartar
+from .textos import ES, tx
+from .tiempo import formatear_corto
 
 PERIODICIDADES = ("semanal", "mensual", "trimestral", "anual")
 TIPOS_SUELDO = ("hora", "periodo")
@@ -628,6 +630,29 @@ def simular(datos, estado, hoy: date) -> dict | None:
         return None
     cuentas.avanzar(hoy)
     return cuentas.resumen(hoy)
+
+
+# --------------------------------------------------------------------- textos
+def texto_pagando(partida: dict) -> str:
+    return tx("gastos.ahora", nombre=partida["nombre"],
+              porcentaje=int(100 * partida["pagado"] / partida["coste"]))
+
+
+def texto_aviso(aviso: dict, azar=random) -> str:
+    """Lo que dice la burbuja de un aviso de `avanzar`: una plantilla de su tipo, al azar."""
+    tipo, partidas = aviso["tipo"], aviso["partidas"]
+    if tipo == "pagado" and len(partidas) > 1:
+        tipo = "pagados"
+    elif tipo == "empieza" and partidas[0]["tipo"] == "meta":
+        tipo = "empieza_meta"
+    nombres = [p["nombre"] for p in partidas]
+    nombre = ", ".join(nombres[:-1]) if len(nombres) > 1 else "".join(nombres)
+    if len(nombres) > 1:
+        nombre = tx("comun.y", lista=nombre, ultimo=nombres[-1])
+    primera = partidas[0] if partidas else {}
+    n = azar.randint(1, sum(k.startswith(f"burbuja_{tipo}.") for k in ES))
+    return tx(f"burbuja_{tipo}.{n}", nombre=nombre, tiempo=formatear_corto(aviso["segundos"]),
+              k=primera.get("k"), n=primera.get("n"))
 
 
 # ------------------------------------------------------------------- ficheros

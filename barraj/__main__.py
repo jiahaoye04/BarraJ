@@ -1,9 +1,15 @@
 """Arranque: `python -m barraj`, o los lanzadores."""
 
+import importlib.util
 import sys
 
 
 def main() -> None:
+    if "--ventana" in sys.argv[1:]:     # la de ajustes: otro proceso, junto a la barra
+        from . import ventana
+        ventana.main()
+        return
+
     from . import inicio_windows, migracion, winapi
     from .textos import tx
     from .version import NOMBRE_APP
@@ -17,6 +23,8 @@ def main() -> None:
     try:
         import PIL  # noqa: F401
         import pystray  # noqa: F401
+        if importlib.util.find_spec("webview") is None:     # importarla tarda y aquí no se usa
+            raise ImportError("No module named 'webview'")
     except ImportError as error:        # con pythonw, si no, no se vería nada
         winapi.mensaje_error(NOMBRE_APP, tx("arranque.faltan_librerias", error=error))
         sys.exit(1)

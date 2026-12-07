@@ -34,6 +34,7 @@ WS_EX_NOACTIVATE = 0x08000000
 WS_EX_TOPMOST = 0x00000008
 
 HWND_TOPMOST = -1
+HWND_NOTOPMOST = -2
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_NOZORDER = 0x0004
@@ -41,6 +42,7 @@ SWP_NOACTIVATE = 0x0010
 SWP_FRAMECHANGED = 0x0020
 SWP_SHOWWINDOW = 0x0040
 SW_SHOWNOACTIVATE = 4
+SW_RESTORE = 9
 
 SM_CXSCREEN = 0
 SM_CYSCREEN = 1
@@ -431,6 +433,31 @@ def micro_o_camara_en_uso() -> bool:
 def pantalla_ocupada() -> bool:
     """True si hay una app a pantalla completa, presentación o sesión bloqueada."""
     return _estado_notificaciones() in ESTADOS_OCUPADO
+
+
+ASFW_ANY = 0xFFFFFFFF
+
+
+def ceder_primer_plano() -> None:
+    """Deja que la ventana de ajustes, que es otro proceso, se ponga delante."""
+    user32.AllowSetForegroundWindow(wintypes.DWORD(ASFW_ANY))
+
+
+def traer_al_frente(hwnd: int) -> None:
+    """Delante de todo y, si Windows lo permite, con el foco. No se queda siempre encima."""
+    if user32.IsIconic(wintypes.HWND(hwnd)):
+        user32.ShowWindow(wintypes.HWND(hwnd), SW_RESTORE)
+    for orden in (HWND_TOPMOST, HWND_NOTOPMOST):
+        user32.SetWindowPos(
+            wintypes.HWND(hwnd), wintypes.HWND(orden), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW
+        )
+    user32.SetForegroundWindow(wintypes.HWND(hwnd))
+
+
+def mover_ventana(hwnd: int, x: int, y: int, ancho: int, alto: int) -> None:
+    user32.SetWindowPos(
+        wintypes.HWND(hwnd), None, x, y, ancho, alto, SWP_NOZORDER | SWP_NOACTIVATE
+    )
 
 
 def barra_titulo_oscura(hwnd: int, oscura: bool) -> None:

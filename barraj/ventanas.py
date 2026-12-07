@@ -7,7 +7,6 @@ from .winapi import aplicar_estilos, forzar_topmost, hwnd_de
 COLOR_CLAVE = "#010203"             # color que Windows hará transparente
 
 FUENTE = ("Segoe UI", 9)
-FUENTE_NEGRITA = ("Segoe UI", 9, "bold")
 
 
 def puntos_redondeados(x1, y1, x2, y2, r) -> list:
