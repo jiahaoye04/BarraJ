@@ -31,6 +31,9 @@ class Bandeja:
                 tx("bandeja.configurar"), self._accion(app.pedir_configuracion),
                 default=lambda _item: app.en_espera,
             ),
+            pystray.MenuItem(
+                tx("bandeja.gastos"), self._accion(lambda: app.pedir_configuracion(pagina="gastos")),
+            ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
                 tx("bandeja.dado"), self._accion(app.tirar_dado),

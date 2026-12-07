@@ -6,7 +6,7 @@ import re
 import tempfile
 import unittest
 
-from barraj import config, temas, textos
+from barraj import config, gastos, monitores, temas, textos
 from tests.test_referencia import RUTA
 
 # Nombre del token en la 2.1.1 -> nombre actual
@@ -64,6 +64,10 @@ class Textos(unittest.TestCase):
                         usadas.add(a.value)
                     elif isinstance(a, ast.JoinedStr):
                         prefijos.add(a.values[0].value)
+        with open(os.path.join(RAIZ, "web", "pagina.js"), encoding="utf-8") as f:
+            js = f.read()
+        usadas |= set(re.findall(r'\bt\("([^"]+)"[,)]', js))
+        prefijos |= set(re.findall(r'"(\w+\.)"(?: \+|[,)])', js))
         self.assertEqual(usadas - set(textos.ES), set())
         sobran = {k for k in textos.ES if k not in usadas and not any(k.startswith(p) for p in prefijos)}
         self.assertEqual(sobran, set())
@@ -73,6 +77,10 @@ class Textos(unittest.TestCase):
             ("estilo", config.ESTILOS_COLOR), ("hito", config.TIPOS_HITO), ("curva", config.CURVAS),
             ("tema_app", config.TEMAS_APP), ("tema_barra", config.TEMAS_BARRA), ("paleta", temas.PALETAS),
             ("origen", config.ORIGENES_COLOR), ("burbuja", config.COLORES_BURBUJA),
+            ("posicion", config.POSICIONES_AVISO), ("brillo_modo", config.MODOS_BRILLO),
+            ("celebracion", config.CELEBRACIONES), ("monitor_modo", monitores.MODOS_MONITOR),
+            ("monitor_pista", monitores.MODOS_MONITOR), ("periodicidad", gastos.PERIODICIDADES),
+            ("sueldo", gastos.TIPOS_SUELDO), ("reparto", gastos.REPARTOS),
         ):
             for v in valores:
                 self.assertIn(f"{prefijo}.{v}", textos.ES)
@@ -80,7 +88,7 @@ class Textos(unittest.TestCase):
     def test_las_variables_del_usuario_no_se_tocan(self):
         self.assertIn("{salida}", textos.tx("fabrica.quedan_10"))
         self.assertIn("{restante}", textos.tx("avisos.frases_pista"))
-        self.assertFalse(re.search(r"[{}]", textos.tx("general.intensidad", nombre="Media")))
+        self.assertFalse(re.search(r"[{}]", textos.tx("barra.favoritos", n=3)))
 
 
 if __name__ == "__main__":

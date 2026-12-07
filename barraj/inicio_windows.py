@@ -12,7 +12,7 @@ CLAVE_APROBADOS = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupAp
 ARGUMENTO = "--con-windows"
 
 
-def _destino() -> list[str]:
+def destino() -> list[str]:
     if getattr(sys, "frozen", False):           # BarraJ.exe
         return [sys.executable]
     pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
@@ -21,7 +21,7 @@ def _destino() -> list[str]:
 
 
 def orden() -> str:
-    return " ".join([f'"{parte}"' for parte in _destino()] + [ARGUMENTO])
+    return " ".join([f'"{parte}"' for parte in destino()] + [ARGUMENTO])
 
 
 def _leer(clave: str):

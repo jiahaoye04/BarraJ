@@ -9,6 +9,82 @@ Las entradas van de la más nueva a la más antigua.
 
 ---
 
+## 4.0.0 · 2026-12-07 — «Interfaz nueva»
+
+### Dos procesos
+
+- Tk y WebView2 quieren los dos el hilo principal: la ventana es **otro proceso**,
+  el mismo ejecutable con `--ventana`. Se mira antes que la instancia única.
+- El canal (`canal.py`) es `multiprocessing.connection` sobre una tubería con
+  nombre, con una clave de 32 bytes que viaja en el entorno del hijo. Los mensajes
+  son JSON con `send_bytes`, nunca `send`: no se deserializa `pickle`.
+- Si el canal se corta, la barra lo cuenta como *Cancelar*, y la ventana se cierra.
+  Ninguna de las dos puede quedarse esperando a la otra.
+- `pedir_configuracion` sigue siendo síncrona para quien la llama
+  (`wait_variable`), así que el resto de la barra no ha cambiado.
+- Si la ventana no puede abrirse, sale un mensaje y, si no había jornada, empieza
+  con las preferencias guardadas: mejor sin ajustes que sin barra.
+
+### La página
+
+- Todo va en **un solo HTML** con `html=`. Sin eso, pywebview levanta un servidor
+  local, y los importes pasarían por un puerto del equipo. La
+  `Content-Security-Policy` no deja pedir nada fuera.
+- Los datos van en un `<script type="application/json">` con `<` escapado, y los
+  textos se ponen como nodos, nunca como HTML.
+- La página solo guarda lo elegido. Validar, calcular y los colores son de Python
+  (`formulario.py`), que se prueba sin abrir ventanas.
+- Los tokens del tema son variables CSS, así que cambiar de tema es cambiar
+  variables.
+- La ventana se crea oculta y se enseña cuando la página está pintada: sin destello
+  en blanco. `requestAnimationFrame` no corre en una ventana oculta, hay que usar
+  `setTimeout`.
+- `<input type="month">` sale en el idioma de Windows. El mes es un desplegable
+  propio.
+- Sin WebView2, pywebview abre Internet Explorer sin avisar, aunque se le pida
+  `edgechromium`. Se comprueba `webview.renderer` al arrancar.
+
+### Mis gastos
+
+- `gastos.py`, sin interfaz. El dinero, en **céntimos enteros**; el tiempo, en
+  segundos. Los importes se leen con `Decimal`: con `float`, «8,995» redondeaba
+  mal.
+- Lo pagado **no se guarda**: sale siempre de las horas, la tarifa y el orden del
+  sorteo. Corregir la hora de inicio o deshacer un descanso recalcula todo sin
+  casos especiales.
+- La jornada en curso se guarda entera en `actual` y sustituye a la anterior. Al
+  cerrar el día se une con lo que ya hubiera: dos jornadas el mismo día suman y no
+  se solapan.
+- Al añadir un gasto a mitad de mes, se sortea **detrás** de lo que se está
+  pagando: lo ya pagado no se mueve.
+- Las cuotas de las metas, juntas, nunca pasan de lo que sobra. Una meta no puede
+  dejar un gasto sin pagar.
+- Las horas extra cuentan como horas en directo.
+- Los meses con Mis gastos apagado no cuentan. Lo ahorrado para las metas se queda.
+- Si los gastos superan el ingreso no hay burbuja de aviso, pero las de cada pago
+  siguen saliendo.
+- Abrirla en espera y guardar **no** empieza la jornada.
+
+### Fallos encontrados por el camino
+
+- Un intento de conexión sin la clave acababa con el hilo que espera a la ventana.
+  Ahora se ignora y se sigue esperando.
+- `* { box-sizing }` no alcanza a `::before` ni a `::after`.
+
+### Pruebas
+
+- `python -m unittest`: 136 pruebas. Nuevas: `test_gastos`, `test_formulario` y
+  `test_canal`. La de textos mira también `pagina.js`.
+- Aplicación real: las siete páginas, vista previa, cancelar, guardar, errores,
+  abrirla dos veces, cerrarla a la fuerza, que no pueda abrirse, sin WebView2
+  (simulado), y un día de Mis gastos con datos inventados.
+- `BarraJ.exe` compilado: primer arranque, en espera y cierre de la ventana al
+  caer la barra.
+- Sin probar: un equipo de verdad sin WebView2, un cambio de mes con la aplicación
+  en uso (solo en las pruebas automáticas) y un día completo.
+
+---
+
 ## 3.2.0 · 2026-12-07 — «Monitores»
 
 ### Una barra, varias franjas
@@ -763,8 +839,8 @@ descansar no retrasaba la hora de salida. Modelo incorrecto para mi horario real
 
 ## Pendiente / ideas
 
-Lo planificado está en la [hoja de ruta](HOJA_DE_RUTA.md): interfaz nueva
-(4.0). Aquí queda lo que no tiene versión:
+La [hoja de ruta](HOJA_DE_RUTA.md) llega hasta la 4.0. Aquí queda lo que no tiene
+versión:
 
 - Probar lo que la 3.0 dejó sin probar (ver arriba).
 - Confirmar con `diagnostico.log` que la burbuja cuadra con escalados del
