@@ -20,6 +20,16 @@ ES = {
     "comun.px": "px",
     "comun.porcentaje": "{valor} %",
 
+    # --------------------------------------------------------------- arranque
+    "arranque.faltan_librerias": (
+        "Faltan librerías para arrancar ({error}).\n\n"
+        "Instálalas desde una consola con:\npip install pystray pillow"
+    ),
+    "arranque.version_antigua": (
+        "Hay una versión anterior abierta y no he podido cerrarla.\n\n"
+        "Ejecuta BarraJ-cerrar.bat o reinicia el equipo, y vuelve a abrir BarraJ."
+    ),
+
     # --------------------------------------------------------------- pestañas
     "pestana.general": "General",
     "pestana.barra": "Barra",

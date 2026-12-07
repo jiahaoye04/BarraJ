@@ -1,6 +1,10 @@
 """Todo lo que se pide a Windows con ctypes y winreg."""
 
 import ctypes
+import os
+import signal
+import subprocess
+import time
 import winreg
 from ctypes import wintypes
 
@@ -9,6 +13,8 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 user32.SetWindowLongW.restype = ctypes.c_long
 user32.GetWindowLongW.restype = ctypes.c_long
 kernel32.CreateMutexW.restype = wintypes.HANDLE
+kernel32.OpenMutexW.restype = wintypes.HANDLE
+kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 kernel32.GetTickCount.restype = wintypes.DWORD
 user32.FindWindowExW.restype = wintypes.HWND
 user32.MonitorFromPoint.restype = wintypes.HMONITOR
@@ -34,6 +40,8 @@ SM_CYSCREEN = 1
 SPI_GETWORKAREA = 0x0030
 GA_ROOT = 2
 ERROR_ALREADY_EXISTS = 183
+SYNCHRONIZE = 0x00100000
+MB_ICONWARNING = 0x30
 
 # SHQueryUserNotificationState: 1 = bloqueado / salvapantallas,
 # 2 = app a pantalla completa, 3 = Direct3D a pantalla completa,
@@ -192,15 +200,62 @@ def segundos_inactivo() -> float:
     return ((ahora - info.dwTime) & 0xFFFFFFFF) / 1000.0
 
 
-_MUTEX = None
+_MUTEX: list[int] = []              # se sueltan solos al acabar el proceso
 
 
-def es_unica_instancia() -> bool:
+def es_unica_instancia(nombre: str = "Local\\BarraJ_instancia_unica") -> bool:
     """Crea un mutex con nombre; si ya existía, hay otra instancia abierta."""
-    global _MUTEX
     ctypes.set_last_error(0)
-    _MUTEX = kernel32.CreateMutexW(None, False, "Local\\BarraJornada_instancia_unica")
+    _MUTEX.append(kernel32.CreateMutexW(None, False, nombre))
     return ctypes.get_last_error() != ERROR_ALREADY_EXISTS
+
+
+def _existe_mutex(nombre: str) -> bool:
+    mutex = kernel32.OpenMutexW(SYNCHRONIZE, False, nombre)
+    if mutex:
+        kernel32.CloseHandle(mutex)
+    return bool(mutex)
+
+
+def _procesos_python(guion: str) -> list[int]:
+    """PID de los procesos de Python que ejecutan `guion`."""
+    orden = (
+        "Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | "
+        f"Where-Object {{ $_.CommandLine -like '*{guion}*' }} | "
+        "ForEach-Object { $_.ProcessId }"
+    )
+    try:
+        salida = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", orden],
+            capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [int(p) for p in salida.split() if p.isdigit() and int(p) != os.getpid()]
+
+
+def cerrar_version_antigua(mutex: str, guion: str) -> bool:
+    """
+    Cierra la versión anterior si está abierta y se queda con su mutex, para
+    que no se pueda abrir a la vez. False si sigue abierta.
+    """
+    if _existe_mutex(mutex):
+        for pid in _procesos_python(guion):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        limite = time.monotonic() + 5
+        while _existe_mutex(mutex):
+            if time.monotonic() > limite:
+                return False
+            time.sleep(0.1)
+    return es_unica_instancia(mutex)
+
+
+def mensaje_error(titulo: str, texto: str) -> None:
+    user32.MessageBoxW(None, texto, titulo, MB_ICONWARNING)
 
 
 def pantalla_ocupada() -> bool:

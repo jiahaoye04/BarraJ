@@ -48,7 +48,7 @@ class Temas(unittest.TestCase):
 class Textos(unittest.TestCase):
     def test_todas_las_claves_usadas_existen_y_ninguna_sobra(self):
         usadas, prefijos = set(), set()
-        for ruta in glob.glob(os.path.join(RAIZ, "*.py")) + glob.glob(os.path.join(RAIZ, "..", "*.py")):
+        for ruta in glob.glob(os.path.join(RAIZ, "*.py")) + glob.glob(os.path.join(RAIZ, "..", "*.pyw")):
             with open(ruta, encoding="utf-8") as f:
                 arbol = ast.parse(f.read())
             for n in ast.walk(arbol):

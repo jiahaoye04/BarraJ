@@ -2,7 +2,7 @@
 
 import os
 
-NOMBRE_CARPETA = "barra_jornada"
+NOMBRE_CARPETA = "BarraJ"
 
 _carpeta: str | None = None
 
