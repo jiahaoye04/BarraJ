@@ -6,11 +6,25 @@ from typing import TYPE_CHECKING
 import pystray
 from PIL import Image, ImageDraw
 
+from . import rutas
+from .horario import duraciones_para_hoy
 from .textos import tx
+from .tiempo import formatear_hhmm
 from .version import NOMBRE_APP, VERSION
 
 if TYPE_CHECKING:
     from .barra import BarraJ
+
+
+class _Logo:
+    """
+    El .ico tal cual. pystray guarda la imagen como .ico para dársela a Windows, y
+    Pillow reharía cada tamaño suavizándolo.
+    """
+
+    def save(self, fichero, format=None) -> None:
+        with open(rutas.icono(), "rb") as f:
+            fichero.write(f.read())
 
 
 class Bandeja:
@@ -33,6 +47,13 @@ class Bandeja:
             ),
             pystray.MenuItem(
                 tx("bandeja.gastos"), self._accion(lambda: app.pedir_configuracion(pagina="gastos")),
+            ),
+            pystray.MenuItem(
+                tx("bandeja.recordatorios"), self._accion(lambda: app.pedir_configuracion(pagina="recordatorios")),
+            ),
+            pystray.MenuItem(
+                tx("bandeja.hoy_trabajo"), pystray.Menu(self._duraciones),
+                enabled=lambda _item: not app.en_espera,
             ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
@@ -67,7 +88,23 @@ class Bandeja:
             self.app.root.after(0, funcion)
         return manejador
 
-    def _imagen(self) -> Image.Image:
+    def _duraciones(self):
+        """Submenú «Hoy trabajo…»: se rehace cada vez, porque depende del horario."""
+        app = self.app
+        actual = app.duracion_min
+        for minutos in duraciones_para_hoy(app.cfg, actual):
+            yield pystray.MenuItem(
+                formatear_hhmm(minutos), self._accion(lambda m=minutos: app.cambiar_duracion(m)),
+                checked=lambda _item, m=minutos: m == app.duracion_min, radio=True,
+            )
+        yield pystray.Menu.SEPARATOR
+        yield pystray.MenuItem(
+            tx("bandeja.otra_duracion"), self._accion(lambda: app.pedir_configuracion(pagina="general")),
+        )
+
+    def _imagen(self) -> Image.Image | _Logo:
+        if self.app.en_espera:              # sin jornada no hay modo que enseñar
+            return _Logo()
         cfg = self.app.cfg
         img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)

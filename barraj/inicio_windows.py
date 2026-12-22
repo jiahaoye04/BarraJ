@@ -4,12 +4,15 @@ import os
 import sys
 import winreg
 
+from .desarrollo import prueba
 from .version import NOMBRE_APP
 
 CLAVE_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 # Lo que se desactiva en el Administrador de tareas → Aplicaciones de arranque
 CLAVE_APROBADOS = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 ARGUMENTO = "--con-windows"
+
+_en_prueba = False                  # una instancia de prueba lo recuerda aquí, no en el registro
 
 
 def destino() -> list[str]:
@@ -41,6 +44,8 @@ def _borrar(clave: str) -> None:
 
 
 def activado() -> bool:
+    if prueba():
+        return _en_prueba
     if not _leer(CLAVE_RUN):
         return False
     aprobado = _leer(CLAVE_APROBADOS)           # primer byte impar = desactivado
@@ -49,6 +54,10 @@ def activado() -> bool:
 
 def fijar(activo: bool) -> bool:
     """Activa o desactiva el inicio con Windows. False si no se ha podido."""
+    global _en_prueba
+    if prueba():
+        _en_prueba = activo
+        return True
     try:
         if activo:
             with winreg.CreateKey(winreg.HKEY_CURRENT_USER, CLAVE_RUN) as k:
@@ -63,6 +72,8 @@ def fijar(activo: bool) -> bool:
 
 def reparar() -> None:
     """Si la carpeta de BarraJ se ha movido, la entrada pasa a apuntar a la actual."""
+    if prueba():
+        return
     actual = _leer(CLAVE_RUN)
     if not isinstance(actual, str) or actual == orden():
         return

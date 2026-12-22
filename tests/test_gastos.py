@@ -346,12 +346,12 @@ class Robustez(unittest.TestCase):
                 c = cuentas(metas=[meta(fecha="2026-09"), meta("n")])
                 trabajar(c, LUNES, 3)
                 self.assertTrue(g.guardar_datos(c) and g.guardar_estado(c))
-                otra = g.cargar()
+                otra = g.cargar(c.datos["horario"])
                 self.assertEqual((otra.datos, otra.estado), (c.datos, c.estado))
                 self.assertEqual(otra.avanzar(LUNES), [])
                 with open(rutas.gastos(), "w", encoding="utf-8") as f:
                     f.write("{roto")
-                self.assertFalse(g.cargar().activo)
+                self.assertFalse(g.cargar([480] * 7).activo)
                 self.assertTrue(os.path.exists(os.path.join(carpeta, "gastos.danado.json")))
             finally:
                 rutas.usar_carpeta(None)

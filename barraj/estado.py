@@ -1,19 +1,22 @@
 """Estado de la jornada de hoy: tramos, descansos, hitos y su fichero. Sin Tk ni Windows."""
 
+import copy
 import os
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from . import rutas, tiempo
-from .azar import azar_valido
-from .config import escribir_json, leer_json, normalizar_config
+from .azar import leer_azar
+from .config import PERMANENTES, entero, escribir_json, leer_json, normalizar_config
+from .horario import DIA_MIN, duracion_propuesta
 from .textos import tx
-from .tiempo import formatear_corto, formatear_duracion
+from .tiempo import curva_recomendada, formatear_corto, formatear_duracion
 
 
 @dataclass
 class Jornada:
     inicio: datetime | None = None
+    duracion_min: int | None = None         # la de hoy, que puede no ser la del horario
     # Tramos: [(datetime_desde, modo), ...] en orden cronológico.
     tramos: list[tuple[datetime, str]] = field(default_factory=list)
     completada: bool = False
@@ -141,8 +144,9 @@ class Jornada:
                 "hasta": hasta.isoformat() if hasta else None,
             }
         return {
-            "version": 2,
+            "version": 3,
             "inicio": self.inicio.isoformat(),
+            "duracion_min": self.duracion_min,
             "tramos": [{"desde": d.isoformat(), "modo": m} for d, m in self.tramos],
             "config": cfg,
             "completada": self.completada,
@@ -171,17 +175,28 @@ def desde_dict(datos, preferencias: dict, hoy) -> tuple[Jornada, dict] | None:
     if inicio.date() != hoy or not tramos:
         return None
 
-    # La v1.x guardaba la configuración suelta, sin la clave "config".
-    cfg = normalizar_config(datos.get("config", datos), base=preferencias)
+    # La v1.x guardaba la configuración suelta, sin la clave "config". Hasta la 4.0,
+    # la duración iba en ella: es la de hoy, no la de todos los días.
+    propia = datos.get("config", datos)
+    propia = dict(propia) if isinstance(propia, dict) else {}
+    duracion = entero(propia.pop("duracion_min", 0), 0, DIA_MIN, 0)
+    cfg = normalizar_config(propia, base=preferencias)
+    # La 4.0 guardaba también aquí la curva ya calculada: si coincide, es la automática
+    # (como en migracion.py) y tiene que seguir a las horas de hoy.
+    if duracion and entero(datos.get("version"), 0, 99, 0) < 3 and cfg["curva"] == curva_recomendada(duracion):
+        cfg["curva"] = None
+    cfg.update({k: copy.deepcopy(preferencias[k]) for k in PERMANENTES})
     jornada = Jornada(
         inicio=inicio,
+        duracion_min=entero(datos.get("duracion_min"), 0, DIA_MIN, 0) or duracion
+        or duracion_propuesta(preferencias, inicio.date()),
         tramos=tiempo.normalizar_tramos(tramos),
         completada=bool(datos.get("completada", False)),
         cerrada=bool(datos.get("cerrada", False)),
         hitos_disparados=set(datos.get("hitos_disparados") or []),
         descansos_avisados=set(datos.get("descansos_avisados") or []),
         silenciado=bool(datos.get("silenciado", False)),
-        azar=datos["azar"] if azar_valido(datos.get("azar")) else None,
+        azar=leer_azar(datos.get("azar")),
     )
     auto = datos.get("descanso_auto")
     if isinstance(auto, dict):

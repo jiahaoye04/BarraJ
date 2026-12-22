@@ -33,6 +33,7 @@ ES = {
     "pestana.barra": "Barra",
     "pestana.monitores": "Monitores",
     "pestana.avisos": "Avisos",
+    "pestana.recordatorios": "Recordatorios",
     "pestana.celebracion": "Celebración",
     "pestana.apariencia": "Apariencia",
     "pestana.gastos": "Mis gastos",
@@ -41,14 +42,31 @@ ES = {
     "general.hoy": "Jornada",
     "general.inicio": "Hora de inicio",
     "general.inicio_pista": "Se puede corregir en cualquier momento. Los descansos se conservan.",
-    "general.duracion": "Trabajo efectivo",
-    "general.duracion_pista": "Horas y minutos, sin contar los descansos.",
+    "general.inicio_margen": "Ya con {margen} min de margen de fichaje. Se puede corregir en cualquier momento.",
+    "general.duracion": "Horas de trabajo de hoy",
+    "general.duracion_pista": "Sin contar los descansos. Si las cambias, valen solo para hoy.",
+    "general.horario": "Horario",
+    "general.horario_dias": "Horas de cada día",
+    "general.horario_pista": "Sin contar los descansos. Un día vacío es que no trabajas: BarraJ no empieza sola.",
+    "general.copiar_lunes": "Copiar el lunes de martes a viernes",
+    "general.excepciones": "Horas de otra fecha",
+    "general.excepciones_pista": (
+        "Para dejar puestos antes los días distintos, como 24/12 con 5:00. Sin horas, es un "
+        "festivo. Se borran solas a los dos meses."
+    ),
+    "general.excepcion_fecha": "Fecha",
+    "general.excepcion_horas": "Horas",
+    "general.excepcion_festivo": "festivo",
+    "general.excepcion_anadir": "Añadir fecha",
+    "general.excepcion_quitar": "Quitar",
     "general.avance": "Avance de la barra",
     "general.ritmo": "Ritmo",
     "general.ritmo_pista": "Equilibrado va lento al principio y rápido al final, que es como se siente el día.",
     "general.avance_real": "Real",
     "general.avance_curva": "Equilibrado",
     "general.intensidad": "Intensidad",
+    "curva.auto": "Automática",
+    "general.intensidad_pista": "La automática depende de las horas de cada día.",
     "curva.Lineal": "Lineal",
     "curva.Suave": "Suave",
     "curva.Media": "Media",
@@ -69,7 +87,16 @@ ES = {
     "general.con_windows": "Iniciar con Windows",
     "general.arranque_pista": "Al acabar la jornada, BarraJ espera en la bandeja al día siguiente.",
     "general.empezar_sola": "Empezar sola",
-    "general.empezar_sola_pista": "Con la hora de encendido, sin preguntar. También al reanudar el equipo otro día.",
+    "general.empezar_sola_pista": (
+        "Los días con horas, con la hora de encendido y sin preguntar. También al reanudar el "
+        "equipo otro día."
+    ),
+
+    "general.margen": "Margen de fichaje",
+    "general.margen_pista": (
+        "Minutos desde que fichas hasta que estás en el PC. Se restan de la hora de inicio "
+        "al empezar la jornada."
+    ),
 
     # -------------------------------------------------------------- Monitores
     "monitores.donde": "Dónde se ve la barra",
@@ -185,9 +212,57 @@ ES = {
     "avisos.comportamiento": "Comportamiento",
     "avisos.no_molestar": "No molestar",
     "avisos.no_molestar_pista": "Aplaza los avisos y la celebración si hay algo a pantalla completa.",
+    "avisos.escritorio_remoto": "El escritorio remoto es trabajo normal",
+    "avisos.escritorio_remoto_pista": (
+        "Con una conexión a pantalla completa, los avisos salen y los descansos se detectan como siempre."
+    ),
     "avisos.descanso_largo": "Avisar de un descanso largo",
     "avisos.descanso_largo_tras": "Cuando dure más de",
     "avisos.descanso_largo_pista": "En este mensaje también puedes usar {descanso}.",
+
+    # ---------------------------------------------------------- Recordatorios
+    "recordatorios.pista": (
+        "Un aviso que no se va hasta que lo cierras. Sale siempre: con algo a pantalla completa, "
+        "en un descanso, con los avisos en silencio y los días que no trabajas."
+    ),
+    "recordatorios.vacio": "Todavía no hay recordatorios. Pon el primero: una reunión, el médico o sacar la basura.",
+    "recordatorios.nombre": "Nombre",
+    "recordatorios.nombre_ejemplo": "Reunión",
+    "recordatorios.hora": "Hora",
+    "recordatorios.antelaciones": "Minutos de antelación",
+    "recordatorios.min_antes": "min antes",
+    "recordatorios.repite": "Cuándo se repite",
+    "recordatorios.activo": "Activado",
+    "recordatorios.fecha": "Fecha",
+    "recordatorios.dias": "Días de la semana",
+    "repite.una": "Una vez",
+    "repite.diario": "Cada día",
+    "repite.dias": "Algunos días",
+    "recordatorios.anadir": "Añadir recordatorio",
+    "recordatorios.quitar": "Quitar",
+    "recordatorios.antelaciones_pista": (
+        "Puedes poner varias antelaciones separadas por comas; 0 es a su hora. Los de una vez "
+        "se borran solos al día siguiente."
+    ),
+    "recordatorios.en_la_barra": "En la barra",
+    "recordatorios.marcas": "Marcarlos en la barra",
+    "recordatorios.marcas_pista": (
+        "Una marca donde cae cada uno si trabajas sin parar desde ahora. Al pasar el ratón se "
+        "ve cuál es."
+    ),
+    "recordatorio.en": "{nombre} en {tiempo}",
+    "recordatorio.ahora": "{nombre}: ahora",
+    "recordatorio.hace": "{nombre}: empezó hace {tiempo}",
+    "recordatorio.perdidas": "Mientras no estabas: {lista}",
+    "recordatorio.proximo": "Próximo aviso: {dia} a las {hora}",
+    "recordatorio.no_avisara": "Ya no avisará: esa hora ha pasado",
+    "recordatorio.apagado": "Apagado",
+    "recordatorio.marca": "{nombre} a las {hora}",
+    "recordatorio.vale": "Vale",
+    "recordatorio.posponer": "En 5 min",
+    "dia.ayer": "ayer",
+    "dia.hoy": "hoy",
+    "dia.manana": "mañana",
 
     # ------------------------------------------------------------ Celebración
     "celebracion.estilo": "Al completar la jornada",
@@ -287,9 +362,10 @@ ES = {
     "gastos.sale_a": "Este periodo sale a {por_hora} la hora.",
     "gastos.horario": "Horario",
     "gastos.horario_pista": (
-        "Horas de trabajo de cada día. Los días que no uses BarraJ se completan con él: "
-        "cuentan como ganados, pero no pagan gastos."
+        "Es el de General. Los días que no uses BarraJ se completan con él: cuentan como "
+        "ganados, pero no pagan gastos."
     ),
+    "gastos.horario_cambiar": "Cambiar en General",
     "dia.0": "Lun",
     "dia.1": "Mar",
     "dia.2": "Mié",
@@ -349,18 +425,25 @@ ES = {
 
     # ------------------------------------------------------------ pie y errores
     "pie.recordar": "Recordar para los próximos días",
-    "pie.recordar_pista": "Si no, los cambios valen solo para hoy. Mis gastos se guarda siempre.",
+    "pie.recordar_pista": "Si no, los cambios valen solo para hoy. El horario, los recordatorios y Mis gastos se guardan siempre.",
     "pie.guardar": "Guardar",
     "pie.empezar": "Empezar jornada",
     "error.inicio": "Hora de inicio no válida. Usa 9 o 9:30.",
     "error.duracion": "Duración no válida. Usa 8 o 8:30.",
+    "error.fecha": "Fecha no válida: «{valor}». Usa 24/12 o 24/12/2026.",
+    "error.fecha_repetida": "La fecha {valor} está dos veces.",
+    "error.fecha_pasada": "La fecha {valor} ya ha pasado.",
+    "error.hora": "Hora no válida: «{valor}». Usa 13 o 13:00.",
+    "error.antelaciones": "Antelación no válida: «{valor}». Usa minutos separados por comas, como 10, 1.",
+    "error.dias": "Elige algún día de la semana para «{nombre}».",
+    "error.recordatorio_sin_nombre": "A un recordatorio le falta el nombre.",
     "error.hito": "Hito no válido: «{valor}». Usa 25 para % o 0:30 para tiempos.",
     "error.hito_vacio": "vacío",
     "error.imagen": "No encuentro la imagen de la celebración.",
     "error.emojis": "Escribe al menos un emoji propio.",
     "error.importe": "Importe no válido: «{valor}». Usa 12 o 12,50.",
     "error.sueldo": "Escribe tu sueldo para poder calcular.",
-    "error.horario": "Escribe las horas de algún día de la semana.",
+    "error.horario": "Mis gastos necesita las horas de algún día de la semana.",
     "error.sin_nombre": "A un gasto o meta le falta el nombre.",
     "error.ventana": (
         "No he podido abrir la ventana de ajustes.\n\n"
@@ -394,6 +477,9 @@ ES = {
     "bandeja.cambiar_modo": "Cambiar modo",
     "bandeja.configurar": "Configurar",
     "bandeja.gastos": "Mis gastos",
+    "bandeja.recordatorios": "Recordatorios",
+    "bandeja.hoy_trabajo": "Hoy trabajo…",
+    "bandeja.otra_duracion": "Otra…",
     "bandeja.dado": "🎲 Otros colores para hoy",
     "bandeja.guardar_colores": "Guardar estos colores en favoritos",
     "bandeja.probar_celebracion": "Probar celebración",
@@ -416,8 +502,14 @@ ES = {
     "resumen.trabajado": "Has trabajado {trabajado}",
     "resumen.descanso": "  ·  descanso {descanso}",
     "aviso.empezada": (
-        "Jornada empezada a las {hora}. Si no es correcto, cámbialo en Configurar, "
+        "Jornada empezada a las {hora}{margen}. Si no es correcto, cámbialo en Configurar, "
         "en el icono de la bandeja."
+    ),
+    "aviso.empezada_margen": ", con {margen} min de margen",
+    "aviso.duracion_hoy": "Hoy trabajas {duracion}. Sales a las {salida}.",
+    "aviso.horario_unico": (
+        "Mis gastos usa ahora el horario de General, el mismo que la barra. Lo que ganas por "
+        "hora puede haber cambiado: míralo en Configurar."
     ),
     "aviso.sin_inicio_windows": "No he podido cambiar el inicio con Windows.",
     "aviso.favorito": "Guardado en favoritos 🎨",

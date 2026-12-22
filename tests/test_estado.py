@@ -1,11 +1,15 @@
+import builtins
+import contextlib
 import json
 import os
+import shutil
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from barraj import config, estado, rutas
+from barraj import config, estado, migracion, rutas
 from barraj.estado import Jornada
 
 HOY = datetime(2026, 3, 10, 9, 0)
@@ -24,6 +28,57 @@ class ConCarpeta(unittest.TestCase):
         self.carpeta = os.path.join(tmp.name, "datos")
         rutas.usar_carpeta(self.carpeta)
         self.addCleanup(rutas.usar_carpeta, None)
+
+
+def coger(ruta: str):
+    """Windows: abierto sin compartirlo con nadie, como un antivirus. Devuelve cómo soltarlo."""
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    mango = k32.CreateFileW(ruta, 0x80000000, 0, None, 3, 0, None)      # lectura, sin compartir, existente
+    if mango == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    cogidos = [mango]
+    return lambda: cogidos and k32.CloseHandle(cogidos.pop())
+
+
+@contextlib.contextmanager
+def ocupado(nombre: str, veces: int | None = None):
+    """
+    Otro programa tiene cogido ese fichero de la carpeta de datos: siempre o las primeras
+    `veces` que se intenta leer. En Windows, siempre es un bloqueo real.
+    """
+    ruta = os.path.join(rutas.carpeta(), nombre)
+    if sys.platform == "win32" and veces is None:
+        soltar = coger(ruta)
+        try:
+            yield
+        finally:
+            soltar()
+        return
+    abrir, copiar, quedan = builtins.open, shutil.copy2, [veces]
+
+    def negar(cual) -> None:
+        if cual == ruta and quedan[0] != 0:
+            if quedan[0]:
+                quedan[0] -= 1
+            raise PermissionError(13, "ocupado", ruta)
+
+    def abrir_o_negar(fichero, modo="r", *a, **k):
+        if "r" in modo:
+            negar(fichero)
+        return abrir(fichero, modo, *a, **k)
+
+    def copiar_o_negar(origen, destino, **k):
+        negar(origen)
+        return copiar(origen, destino, **k)
+
+    with mock.patch("builtins.open", abrir_o_negar), mock.patch("shutil.copy2", copiar_o_negar):
+        yield
 
 
 class Cambios(unittest.TestCase):
@@ -64,7 +119,7 @@ class Cambios(unittest.TestCase):
 
 class Fichero(ConCarpeta):
     def test_ida_y_vuelta(self):
-        j = Jornada(silenciado=True, hitos_disparados={"porcentaje|25"}, descansos_avisados={"x"})
+        j = Jornada(duracion_min=300, silenciado=True, hitos_disparados={"porcentaje|25"}, descansos_avisados={"x"})
         j.fijar_inicio(h(9))
         j.empezar_descanso_auto(h(10), 600)
         cfg = config.normalizar_config({"altura": 7})
@@ -84,7 +139,8 @@ class Fichero(ConCarpeta):
             "inicio": h(9).isoformat(), "duracion_min": 420, "color_trabajo": "#112233",
             "tramos": [{"desde": h(9).isoformat(), "modo": "trabajo"}],
         }, config.config_por_defecto(), HOY.date())
-        self.assertEqual(cfg["duracion_min"], 420)
+        self.assertEqual(leida.duracion_min, 420)
+        self.assertEqual(cfg["horario"], config.config_por_defecto()["horario"])     # la de hoy, no la de siempre
         self.assertEqual(cfg["estilo_trabajo"]["colores"][0], "#112233")
         self.assertFalse(leida.completada)
 
@@ -95,13 +151,13 @@ class Fichero(ConCarpeta):
 
 class Preferencias(ConCarpeta):
     def test_sin_fichero_valores_de_fabrica(self):
-        self.assertEqual(config.cargar_preferencias(), config.config_por_defecto())
+        self.assertEqual(migracion.cargar_preferencias(), config.config_por_defecto())
 
     def test_fichero_danado_deja_copia(self):
         os.makedirs(self.carpeta)
         with open(rutas.preferencias(), "w", encoding="utf-8") as f:
             f.write('{"altura": 7, ')
-        self.assertEqual(config.cargar_preferencias(), config.config_por_defecto())
+        self.assertEqual(migracion.cargar_preferencias(), config.config_por_defecto())
         with open(os.path.join(self.carpeta, "preferencias.danado.json"), encoding="utf-8") as f:
             self.assertIn("altura", f.read())
 
@@ -122,7 +178,44 @@ class Preferencias(ConCarpeta):
         config.guardar_preferencias(config.normalizar_config({"altura": 3}))
         with mock.patch("barraj.config.os.replace", side_effect=PermissionError):
             self.assertFalse(config.guardar_preferencias(config.normalizar_config({"altura": 8})))
-        self.assertEqual(config.cargar_preferencias()["altura"], 3)
+        self.assertEqual(migracion.cargar_preferencias()["altura"], 3)
+
+
+class Ocupados(ConCarpeta):
+    """Otro programa tiene cogido el fichero: está, pero no se deja leer."""
+
+    def setUp(self):
+        super().setUp()
+        config.guardar_preferencias(config.normalizar_config({"altura": 7}))
+        self.ruta = rutas.preferencias()
+
+    def test_un_instante_no_se_nota(self):
+        with ocupado("preferencias.json", veces=3):
+            self.assertEqual(migracion.cargar_preferencias()["altura"], 7)
+        self.assertFalse(config.sin_leer(self.ruta))
+
+    def test_no_se_pisa_sin_copia_lo_que_no_se_ha_leido(self):
+        with ocupado("preferencias.json"):
+            nuevas = migracion.cargar_preferencias()
+            self.assertEqual(nuevas["altura"], config.ALTURA_DEF)
+            self.assertTrue(config.sin_leer(self.ruta))
+            self.assertFalse(config.se_deja_leer(self.ruta))
+            self.assertFalse(config.guardar_preferencias(nuevas))       # ni copiarlo se puede
+        self.assertEqual(self.leer("preferencias.json")["altura"], 7)
+        self.assertTrue(config.se_deja_leer(self.ruta))
+        self.assertTrue(config.guardar_preferencias(nuevas))
+        self.assertEqual(self.leer("preferencias.danado.json")["altura"], 7)
+        self.assertFalse(config.sin_leer(self.ruta))
+
+    def test_uno_que_no_existe_no_esta_ocupado(self):
+        os.remove(self.ruta)
+        self.assertIsNone(config.leer_json(self.ruta))
+        self.assertFalse(config.sin_leer(self.ruta))
+        self.assertTrue(config.se_deja_leer(self.ruta))
+
+    def leer(self, nombre) -> dict:
+        with open(os.path.join(self.carpeta, nombre), encoding="utf-8") as f:
+            return json.load(f)
 
 
 class RecargaEnCaliente(ConCarpeta):
@@ -167,7 +260,7 @@ class SinWindows(unittest.TestCase):
     def test_la_logica_no_importa_tk_ni_ctypes(self):
         import ast
         raiz = os.path.dirname(config.__file__)
-        for nombre in ("animacion", "color", "config", "emojis", "estado", "formulario", "gastos", "migracion", "monitores", "pintor", "rutas",
+        for nombre in ("animacion", "color", "config", "desarrollo", "emojis", "estado", "formulario", "gastos", "horario", "migracion", "monitores", "pintor", "recordatorios", "rutas",
                        "temas", "textos", "tiempo", "version", "zigzag"):
             ruta = os.path.join(raiz, nombre + ".py")
             if not os.path.exists(ruta):

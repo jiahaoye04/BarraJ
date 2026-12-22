@@ -1,8 +1,10 @@
 [🇪🇸 Español](README.md) · 🇬🇧 English
 
+<img src="docs/img/logo.png" width="128" alt="BarraJ logo: a sunset over the water">
+
 # BarraJ
 
-![Version](https://img.shields.io/badge/version-4.0.0-2f81f7)
+![Version](https://img.shields.io/badge/version-4.1.0-2f81f7)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776ab)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011-555555)
 ![Dependencies](https://img.shields.io/badge/dependencies-pystray%20%C2%B7%20pillow%20%C2%B7%20pywebview-2e8b57)
@@ -17,19 +19,20 @@ doesn't get in the way: clicks go straight through.
 - Breaks don't count as work: your finishing time is recalculated for you.
 - A bubble next to the cursor tells you when you are halfway or have 10 minutes
   left.
+- It reminds you of your one o'clock meeting, and stays until you see it.
 - If you like, it tells you which expense each hour is paying for.
 - And when you finish, it celebrates.
 
 > **The app is in Spanish for now.** This page gives the labels as they appear
 > on screen, with a translation.
 
-> ### 🆕 New in 4.0 · “Interfaz nueva” (New interface)
+> ### 🆕 New in 4.1 · “A su hora” (Right on time)
 >
-> A **new settings window**, in the style of Windows 11, and **Mis gastos** (my
-> expenses): what you earn pays your expenses, one by one, and your goals.
+> **Hours for each day** of the week, **reminders** that don't go away by themselves,
+> **random colours** that go together and **its own logo**.
 >
-> [Read the release notes →](docs/notas-de-version/4.0.0.en.md) ·
-> [New in 3.2 →](docs/notas-de-version/3.2.0.en.md)
+> [Read the release notes →](docs/notas-de-version/4.1.0.en.md) ·
+> [New in 4.0 →](docs/notas-de-version/4.0.0.en.md)
 
 ---
 
@@ -43,6 +46,7 @@ doesn't get in the way: clicks go straight through.
 - [Starting with Windows](#starting-with-windows)
 - [Settings](#settings)
 - [Milestone bubbles](#milestone-bubbles)
+- [Reminders](#reminders)
 - [Glow and jumps](#glow-and-jumps)
 - [Themes](#themes)
 - [My expenses](#my-expenses)
@@ -112,14 +116,14 @@ The installed version is shown at the bottom left of **Configurar**.
 2. Fill in:
    - **Hora de inicio** (start time): when you started. `9`, `9:30`, `9.30` and
      `9,30` all work.
-   - **Trabajo efectivo** (working time): how long you want to work today. `8`
-     or `8:30`.
+   - **Horas de cada día** (hours for each day): how long you work, Monday to
+     Sunday, not counting breaks. `8` or `8:30`. Leave your days off empty.
 3. Click **Empezar jornada** (start workday). The bar appears at the bottom and starts to fill.
 
 That's it. There is nothing else to do during the day.
 
 > **Don't want to fill it all in every morning?** Turn on **Recordar para los
-> próximos días** (remember for the coming days) and it will be filled in tomorrow. The default is 8:30 hours. And if you turn on
+> próximos días** (remember for the coming days) and it will be filled in tomorrow. The default is 8:30 hours, Monday to Friday. And if you turn on
 > [starting with Windows](#starting-with-windows), it can start on its own.
 
 ---
@@ -127,7 +131,7 @@ That's it. There is nothing else to do during the day.
 ## The tray icon
 
 A **coloured circle** appears next to the Windows clock. It is the remote
-control for the app.
+control for the app. While it waits for the next day, it is the logo.
 
 - **Left click** → switches between **work** and **break**.
 - **Right click** → menu:
@@ -136,7 +140,8 @@ control for the app.
 |---|---|
 | **Cambiar modo** (switch mode) | The same as a left click. |
 | **Configurar** (settings) | Opens the settings window. |
-| **Mis gastos** (my expenses) | Opens that settings page. |
+| **Mis gastos** (my expenses) and **Recordatorios** (reminders) | Open that settings page. |
+| **Hoy trabajo…** (today I work…) | Different hours, for today only. |
 | **🎲 Otros colores para hoy** (other colours for today) | Changes the bar's colours for random ones. |
 | **Guardar estos colores en favoritos** (save to favourites) | Saves the style of today's random colours. |
 | **Probar celebración** (test celebration) | Plays the chosen celebration, so you can see it without waiting. |
@@ -171,7 +176,7 @@ for N minutes, the bar switches to break **from your last movement**. When you
 return, a bubble tells you how much it counted.
 
 Breaks are not marked during a **call** (microphone or camera in use) or with
-something in **full screen**. If it still gets it wrong, use **Deshacer descanso
+something in **full screen**, except Remote Desktop. If it still gets it wrong, use **Deshacer descanso
 automático** (undo automatic break) in the tray.
 
 ---
@@ -184,7 +189,10 @@ In **Configurar → General → Arranque** (startup):
   and asks for your start time.
 - **Empezar sola** (start on its own): it doesn't ask.
   The workday starts at the time you sign in or come back to the computer, and a
-  bubble tells you. If it's wrong, change it in **Configurar**.
+  bubble tells you. If it's wrong, change it in **Configurar**. It doesn't start on days
+  with no hours in your schedule: it waits in the tray.
+- **Margen de fichaje** (clock-in margin): the minutes between clocking in and
+  reaching your PC. They are taken off the start time.
 
 **Does your computer sleep instead of shutting down?** That works too. When your
 workday ends, the bar goes away and BarraJ waits in the tray. When you return
@@ -200,24 +208,34 @@ hours without using the computer, and never on its own before 5:00.
 
 ![The Apariencia page](docs/img/apariencia.png)
 
-There are seven pages. You see almost every visual change **live** on the bar as
+There are eight pages. You see almost every visual change **live** on the bar as
 you make it; **Cancelar** (cancel) puts everything back.
 
-Unless **Recordar para los próximos días** is on, changes are for today only.
+Unless **Recordar para los próximos días** is on, changes are for today only. The
+schedule, other dates, *Empezar sola*, the margin, favourites, reminders and expenses
+are always saved.
 
 ### General
 
-- **Start time** and **working time**.
+![The General page](docs/img/general.png)
+
+- **Start time** and **today's working hours**. If you change the hours, they apply to
+  today only.
+- **Horario** (schedule): the hours for each day of the week. An empty day means you
+  don't work.
+- **Horas de otra fecha** (hours for another date): for days that are different, such
+  as “24/12 → 5:00”. With no hours, it is a holiday. They are deleted by themselves after
+  two months.
 - **Avance de la barra** (how the bar advances):
   - *Real*: constant pace.
   - *Equilibrado* (balanced): slow at first and fast at the end, which is how
-    the day feels. Four strengths: Lineal, Suave, Media, Fuerte. The default is
-    the one that best suits your hours.
+    the day feels. Four strengths: Lineal, Suave, Media and Fuerte. The default,
+    *Automática*, is the one that best suits each day's hours.
 - **Al completar la jornada** (when the workday is complete): celebrate and
   close, or celebrate and **keep counting overtime**.
 - **Inactividad** (inactivity): automatic breaks.
-- **Arranque** (startup): [starting with Windows](#starting-with-windows) and
-  starting on its own.
+- **Arranque** (startup): [starting with Windows](#starting-with-windows),
+  starting on its own and the clock-in margin.
 
 ### Barra (bar)
 
@@ -243,7 +261,8 @@ Unless **Recordar para los próximos días** is on, changes are for today only.
 - **Palettes**: Océano, Atardecer, Aurora, Neón, Bosque, Fuego, Lavanda and
   Grafito.
 - **Colores de cada jornada** (colours for each workday): yours, **new at
-  random**, or random ones based on **your favourites**. The dice 🎲 change them
+  random**, or random ones based on **your favourites**. The work colours come in
+  three styles: one hue, two neighbours, or a dominant colour with a touch of another. The dice 🎲 change them
   for today only. *Guardar en favoritos* saves the style, not the colours: each time you
   get a different gradient of the same family.
 - Animated **preview**, above the buttons.
@@ -259,9 +278,9 @@ Unless **Recordar para los próximos días** is on, changes are for today only.
 If you unplug a chosen monitor, the bar stays on the others or goes back to the
 main one, and returns by itself when you plug it in.
 
-### Avisos, Celebración, Apariencia and Mis gastos
+### Avisos, Recordatorios, Celebración, Apariencia and Mis gastos
 
-Bubbles, celebration, appearance and expenses each have their own section below.
+Bubbles, reminders, celebration, appearance and expenses each have their own section below.
 
 ---
 
@@ -297,8 +316,29 @@ On the same page, each milestone has a type, a value and a message:
 - Percentages use the **actual work done**, not what the balanced bar shows.
 - Each milestone appears **once a day**, even if you restart.
 - **Do not disturb**: during a game, a full-screen video, a presentation or a
-  locked session, bubbles wait.
+  locked session, bubbles wait. Full-screen **Remote Desktop** counts as normal work and
+  doesn't hold them back. You can change this.
 - Optional **long break bubble**, with the `{descanso}` (break) variable.
+
+---
+
+## Reminders
+
+![The Recordatorios page, with made-up data](docs/img/recordatorios.png)
+
+Notices at a set time, in **Configurar → Recordatorios** or from the tray. Each one has a
+name, a time, how many minutes before to tell you (several, if you like; `0` is right on
+time) and when it repeats: once, every day or on some days.
+
+- They appear in a **window above the bar** that doesn't go away by itself or steal the
+  focus. **Vale** (OK) closes it and **En 5 min** (in 5 min) repeats it.
+- They **always** appear: over full-screen apps, during a break, with bubbles muted and
+  on days off. BarraJ has to be open.
+- If the computer was asleep, the last one due appears when you return. If it started
+  more than an hour ago, a bubble tells you which one you missed.
+- A **mark on the bar** shows where each one falls if you work without stopping from now
+  on. Hover over it to see which one it is.
+- One-off reminders are deleted by themselves the next day.
 
 ---
 
@@ -359,15 +399,15 @@ always use the real time.
 ![The Mis gastos page, with made-up data](docs/img/mis-gastos.png)
 
 Optional, in **Configurar → Mis gastos**. Enter your **pay** (net per month or per
-hour), your **schedule** and your **expenses**, and each hour with the bar running
-will pay for one:
+hour) and your **expenses**, and each hour with the bar running will pay for one. The
+schedule is the one in **General**.
 
 - Each expense is shown **as working time**.
 - The order is **drawn at random each month**.
 - A bubble tells you when you start and finish paying each one, and the bar's
   tooltip says which one is being paid.
-- **Days when you don't open BarraJ** are filled in with your schedule: they count
-  as earned, but don't pay. If a holiday leaves no time to pay for everything,
+- **Days when you don't open BarraJ** are filled in with your schedule, ignoring the
+  hours for other dates: you are paid for a holiday all the same. They count as earned, but don't pay. If a holiday leaves no time to pay for everything,
   those hours cover the rest.
 
 **Goals** (*metas*) are one-off purchases:
@@ -400,8 +440,8 @@ When you complete your hours you get the **celebration**, which you choose in
 
 You can keep working meanwhile: it doesn't block anything. Then, depending on
 your choice, the bar **closes by itself** or **keeps counting overtime** in its
-own colour. If [starting with Windows](#starting-with-windows) is on, it waits in
-the tray for the next day after closing.
+own colour. If [starting with Windows](#starting-with-windows) is on, or there is
+still a reminder due today, it waits in the tray after closing.
 
 ---
 
@@ -421,6 +461,14 @@ minutes or turn the option off.
 **Does the bar cover right-click menus?**
 No. While a menu is open the bar stays underneath, and it comes back on top less
 than half a second after the menu closes.
+
+**It's Saturday and BarraJ doesn't start.**
+That day has no hours in your schedule. If you are working, click its tray icon and
+then **Empezar jornada**.
+
+**I restarted the computer and the reminder I had open didn't come back.**
+One that has already appeared is not repeated. If it has more notices, the remaining ones
+will appear.
 
 **The bar disappears with some programs.**
 With those that are truly full screen (videos, games with F11). It comes back by
@@ -477,11 +525,18 @@ Everything stays on your computer, in `%APPDATA%\BarraJ\`:
 |---|---|---|
 | `preferencias.json` | Your remembered settings | Never, unless you delete it |
 | `estado.json` | Today's progress | With *Terminar*, or when it closes by itself at the end of the day; it is no longer used the next day |
-| `gastos.json` | Your pay, schedule, expenses and goals | Never, unless you delete it |
+| `recordatorios.json` | Your reminders | One-off ones, the next day |
+| `recordatorios_estado.json` | What has already been shown or postponed | Never, unless you delete it |
+| `gastos.json` | Your pay, expenses and goals | Never, unless you delete it |
 | `gastos_estado.json` | The month's hours, the draw and what you have saved for goals | Never, unless you delete it |
 
 They are written safely: a sudden shutdown won't leave them half-written. If you
-edit `preferencias.json` by hand, the changes apply immediately.
+edit `preferencias.json` or `recordatorios.json` by hand, the changes apply immediately.
+
+- `….danado.json` is a copy of a file that couldn't be understood, made before writing
+  it again.
+- `preferencias.4.0.json` holds your settings from before 4.1. To go back to 4.0, put it
+  in the place of `preferencias.json`.
 
 If you come from 2.x, the old folder, `%APPDATA%\barra_jornada\`, stays as a
 backup. You can delete it whenever you like.
@@ -492,7 +547,8 @@ backup. You can delete it whenever you like.
 
 | Version | Date | Main changes |
 |---------|------|--------------|
-| **4.0.0** | 2026-12-07 | New settings window, expenses and goals · [notes](docs/notas-de-version/4.0.0.en.md) |
+| **4.1.0** | 2026-12-22 | Hours for each day, reminders, clock-in margin, matching colours, logo · [notes](docs/notas-de-version/4.1.0.en.md) |
+| 4.0.0 | 2026-12-07 | New settings window, expenses and goals · [notes](docs/notas-de-version/4.0.0.en.md) |
 | 3.2.0 | 2026-12-07 | Fixed monitor, following the mouse or chained; calls are not breaks · [notes](docs/notas-de-version/3.2.0.en.md) |
 | 3.1.0 | 2026-12-07 | Random colours, favourites, 5-colour gradients, 8 themes and a generator · [notes](docs/notas-de-version/3.1.0.en.md) |
 | 3.0.0 | 2026-12-07 | `BarraJ.exe`, starting with Windows, automatic start, a single name · [notes](docs/notas-de-version/3.0.0.en.md) |

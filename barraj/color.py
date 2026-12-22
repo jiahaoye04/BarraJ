@@ -68,7 +68,7 @@ def estilo_para_tema(estilo: dict, base: str, atenuacion: int) -> dict:
     if base != "oscuro" or atenuacion <= 0:
         return estilo
     f = atenuacion / 100.0
-    return {"tipo": estilo["tipo"], "colores": [atenuar(c, f) for c in estilo["colores"]]}
+    return {**estilo, "colores": [atenuar(c, f) for c in estilo["colores"]]}
 
 
 # --------------------------------------------------------------------------
@@ -134,6 +134,10 @@ def oklch_a_rgb(l: float, c: float, h: float) -> tuple[int, int, int]:
                 alto = medio
         rgb = _oklch_a_lineal(l, bajo, h)
     return tuple(math.floor(255 * _gamma(max(0.0, min(1.0, v))) + 0.5) for v in rgb)
+
+
+def oklab_a_rgb(l: float, a: float, b: float) -> tuple[int, int, int]:
+    return oklch_a_rgb(l, math.hypot(a, b), math.degrees(math.atan2(b, a)))
 
 
 def oklch_a_hex(l: float, c: float, h: float) -> str:
@@ -207,3 +211,59 @@ class Degradado:
         return oklch_a_rgb(*(
             h00 * a[k] + h10 * da[k] + h01 * b[k] + h11 * db[k] for k in range(3)
         ))
+
+
+class Mezcla:
+    """
+    Los colores al azar: pasa de uno a otro en OKLab directa, sin girar el tono. Entre dos
+    opuestos no aparecen todos los de en medio, que es lo que haría un arcoíris.
+
+    `pesos` es la parte de la barra de cada color y `cruces`, el ancho de cada paso, en
+    tanto por uno. `ciclico` vuelve al primero con el cruce más estrecho.
+    """
+
+    def __init__(self, colores, pesos, cruces, ciclico: bool = False) -> None:
+        self._lab = [hex_a_oklab(c) for c in colores]
+        total = sum(pesos)
+        partes = [p / total for p in pesos]
+        cruces = list(cruces)
+        inicio = 0.0
+        if ciclico:
+            # Empieza y acaba en el centro del primer color. Ningún cruce pasa del centro
+            # de los colores que une: así el último ha terminado justo en la vuelta.
+            self._lab.append(self._lab[0])
+            partes.append(partes[0])
+            cruces = [min(c, a, b) for c, a, b in zip([*cruces, min(cruces)], partes, partes[1:])]
+            inicio = -partes[0] / 2
+        self._cortes = []
+        for parte, cruce in zip(partes, cruces):
+            inicio += parte
+            self._cortes.append((inicio, cruce))
+
+    def en(self, t: float) -> tuple[int, int, int]:
+        t = max(0.0, min(1.0, t))
+        color = self._lab[0]
+        for siguiente, (corte, cruce) in zip(self._lab[1:], self._cortes):
+            u = max(0.0, min(1.0, (t - corte) / cruce + 0.5))
+            u = u * u * (3 - 2 * u)
+            color = tuple(x + (y - x) * u for x, y in zip(color, siguiente))
+        return oklab_a_rgb(*color)
+
+
+def reparto_valido(reparto, n: int) -> bool:
+    """¿Son los pesos y los cruces de una `Mezcla` de n colores?"""
+    def numeros(clave: str, cuantos: int) -> bool:
+        v = reparto.get(clave)
+        return isinstance(v, list) and len(v) == cuantos and all(
+            isinstance(x, (int, float)) and not isinstance(x, bool) and 0.01 <= x <= 1 for x in v
+        )
+
+    return isinstance(reparto, dict) and numeros("pesos", n) and numeros("cruces", n - 1)
+
+
+def degradado_de(estilo: dict, ciclico: bool = False) -> Degradado | Mezcla:
+    """Con lo que se pinta un estilo. Solo los colores al azar llevan `reparto`."""
+    reparto = estilo.get("reparto")
+    if reparto:
+        return Mezcla(estilo["colores"], reparto["pesos"], reparto["cruces"], ciclico)
+    return Degradado(estilo["colores"], ciclico)

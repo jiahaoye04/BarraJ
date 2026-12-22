@@ -2,7 +2,7 @@
 
 from PIL import Image
 
-from .color import Degradado, color_contraste, hex_a_rgb, mezclar_rgb
+from .color import color_contraste, degradado_de, hex_a_rgb, mezclar_rgb
 
 PERIODO_MOVIMIENTO = 8.0            # s que tarda el degradado en dar una vuelta
 
@@ -12,12 +12,16 @@ ESTELA_SALTO = 1.6                  # la estela es más larga en preaviso y salt
 BRILLO_HALO = 6                     # px de halo por delante de la punta
 
 
+# Marca de un recordatorio, a 96 ppp
+AVISO_MEDIO = 1                   # px a cada lado del centro
+AVISO_CORTE = 2                     # px de fondo que la separan del color de la barra
+
 PASOS_DEGRADADO = 512               # se calculan estos colores y se estiran al ancho
 
 
-def _construir_tira(colores, n: int, ciclica: bool) -> Image.Image:
+def _construir_tira(estilo: dict, n: int, ciclica: bool) -> Image.Image:
     """Tira de 1 px de alto: los colores a lo largo de n px, o dos vueltas cíclicas."""
-    degradado = Degradado(colores, ciclico=ciclica)
+    degradado = degradado_de(estilo, ciclica)
     pasos = min(PASOS_DEGRADADO, max(2, n))
     img = Image.new("RGB", (pasos, 1))
     img.putdata([degradado.en(i / (pasos if ciclica else pasos - 1)) for i in range(pasos)])
@@ -45,17 +49,17 @@ class PintorBarra:
         self._cache.clear()
 
     def _tira(self, estilo: dict, ancho: int, progreso: float) -> Image.Image:
-        tipo, colores = estilo["tipo"], tuple(estilo["colores"])
+        tipo, colores, reparto = estilo["tipo"], estilo["colores"], estilo.get("reparto")
         if tipo == "plano":
             return Image.new("RGB", (ancho, 1), hex_a_rgb(colores[0]))
         if tipo == "cambiante":
-            return Image.new("RGB", (ancho, 1), Degradado(colores).en(progreso))
-        clave = (tipo, colores, ancho)
+            return Image.new("RGB", (ancho, 1), degradado_de(estilo).en(progreso))
+        clave = (tipo, tuple(colores), ancho, reparto and (*reparto["pesos"], *reparto["cruces"]))
         tira = self._cache.get(clave)
         if tira is None:
             if len(self._cache) > 24:
                 self._cache.clear()
-            tira = self._cache[clave] = _construir_tira(colores, ancho, tipo == "movimiento")
+            tira = self._cache[clave] = _construir_tira(estilo, ancho, tipo == "movimiento")
         return tira
 
     def pintar(
@@ -71,6 +75,8 @@ class PintorBarra:
         marcas: list,
         estela: int = BRILLO_ANCHO,
         recorte: tuple[int, int] | None = None,
+        avisos: list = (),
+        escala: float = 1.0,
     ) -> Image.Image:
         fila = Image.new("RGB", (ancho, 1), hex_a_rgb(fondo))
         desplazamiento = int((t_anim / PERIODO_MOVIMIENTO) % 1.0 * ancho)
@@ -98,6 +104,9 @@ class PintorBarra:
                     else:
                         px[xm, 0] = mezclar_rgb(px[xm, 0], contraste, 0.22)
 
+        for xa in avisos:
+            self._aviso(px, ancho, xa, hex_a_rgb(fondo), hex_a_rgb(color_contraste(fondo)), escala)
+
         if brillo > 0.01 and px_borde > 0:
             self._brillo(px, ancho, px_borde, brillo, estela)
 
@@ -106,6 +115,18 @@ class PintorBarra:
         if alto != 1:
             fila = fila.resize((fila.width, alto), Image.NEAREST)
         return fila
+
+    @staticmethod
+    def _aviso(px, ancho: int, x: int, fondo, color, escala: float) -> None:
+        """
+        La marca de un recordatorio: un trazo macizo con un corte a cada lado. Las de las
+        horas son una línea tenue, y los descansos, un tramo de otro color.
+        """
+        medio, corte = max(1, int(AVISO_MEDIO * escala + 0.5)), max(1, int(AVISO_CORTE * escala + 0.5))
+        x = max(medio, min(ancho - 1 - medio, x))
+        for d in range(-medio - corte, medio + corte + 1):
+            if 0 <= x + d < ancho:
+                px[x + d, 0] = color if abs(d) <= medio else fondo
 
     @staticmethod
     def _brillo(px, ancho: int, borde: int, intensidad: float, estela: int) -> None:

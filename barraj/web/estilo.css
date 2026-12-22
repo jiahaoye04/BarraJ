@@ -96,8 +96,8 @@ output { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums;
 
 .segmentos { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--borde); border-radius: 6px; background: var(--fondo); padding: 2px; }
 .segmentos button { min-height: 28px; padding: 2px 12px; border: 0; border-radius: 4px; background: none; }
-.segmentos button:hover:enabled { background: var(--boton); }
-.segmentos button[aria-checked=true] { background: var(--acento); color: var(--acento_texto); }
+.segmentos button:where(:hover:enabled) { background: var(--boton); }
+.segmentos button[aria-checked=true], .segmentos button[aria-pressed=true] { background: var(--acento); color: var(--acento_texto); }
 
 .opcion { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 50px; padding: 8px 16px; border: 0; background: none; text-align: left; border-radius: 7px; }
 .opcion:hover:enabled { background: var(--boton); }
@@ -155,12 +155,16 @@ output { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums;
 .alerta { color: var(--error); }
 .cuentas .alerta { margin-top: 9px; }
 .dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
-.dias label { font-size: 12.5px; color: var(--texto_tenue); text-align: center; }
+.dias label, .dias.fijos { font-size: 12.5px; color: var(--texto_tenue); text-align: center; }
 .dias input { width: 100%; text-align: center; color: var(--texto); margin-top: 3px; padding: 0 2px; }
+.dias.fijos b { display: block; margin-top: 3px; font-weight: 600; font-size: 15px; color: var(--texto); font-variant-numeric: tabular-nums; }
+.fechas { display: grid; gap: 6px; margin: 9px 0; }
+.fechas:empty { margin: 0 0 9px; }
 .partida { padding: 10px 16px; }
 .partida + .partida, .partida + .bloque { border-top: 1px solid var(--borde); }
 .partida .linea { display: flex; gap: 8px; align-items: center; }
-.partida .linea input[type=text]:first-child { flex: 1; min-width: 90px; }
+.partida .linea input[type=text]:first-child, .partida .linea .nombre { flex: 1; min-width: 90px; }
+.partida .cuando { flex-wrap: wrap; margin-top: 8px; }
 .partida .detalle { display: flex; align-items: center; gap: 10px; margin-top: 6px; min-height: 19px; }
 .partida .progreso { width: 120px; height: 4px; flex: none; }
 .vacio { padding: 18px 16px; color: var(--texto_tenue); }

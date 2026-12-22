@@ -5,11 +5,12 @@ import os
 import threading
 from datetime import date
 
-from . import config, winapi
+from . import config, desarrollo, rutas, winapi
 from .azar import generar
 from .canal import ERRORES, conectar, escribir, leer
 from .formulario import (
-    NoValido, aspecto, calcular_gastos, leer_cfg, muestras_temas, opciones, validar, visual,
+    NoValido, aspecto, calcular_gastos, duracion_de_hoy, leer_cfg, muestras_temas, opciones,
+    proximos_avisos, validar, visual,
 )
 from .generador import semillas_al_azar, semillas_de
 from .monitores import bajo_cursor, principal
@@ -52,6 +53,9 @@ class Puente:
         self._datos = datos
         self._base = config.normalizar_config(datos["formulario"]["cfg"])
         self._hoy = date.fromisoformat(datos["hoy"])
+        self._calendario = date.fromisoformat(datos["calendario"])
+        self._recordatorios = datos["recordatorios"]        # los que había al abrir
+        self._reloj = desarrollo.reloj()
         self._ultima_visual = visual(self._base, datos["formulario"]["azar"])
         self._oscura: bool | None = None
         self._ventana = None
@@ -88,6 +92,16 @@ class Puente:
             self._oscura = oscura
             winapi.barra_titulo_oscura(self._hwnd, oscura)
 
+    def _poner_icono(self) -> None:
+        """El logo en la ventana. El `icon=` de pywebview no está pensado para Windows."""
+        try:
+            from System import Action
+            from System.Drawing import Icon
+            forma = self._ventana.native
+            forma.Invoke(Action(lambda: setattr(forma, "Icon", Icon(rutas.icono()))))
+        except Exception:
+            pass                            # se queda el del ejecutable: no es para no abrirla
+
     def _colocar(self) -> None:
         """Centrada en la pantalla del cursor y con el tamaño de su escala."""
         monitores = winapi.monitores() or [winapi.monitor_de_reserva()]
@@ -104,24 +118,28 @@ class Puente:
         """La página ya se ha pintado: se enseña la ventana, sin destello en blanco."""
         self._hwnd = self._ventana.native.Handle.ToInt64()
         self._titulo(tema_efectivo_app(self._base))
+        self._poner_icono()
         self._colocar()
         self._ventana.show()
         self._colocar()                     # al enseñarla puede cambiar de escala
         winapi.traer_al_frente(self._hwnd)
         self._enviar("lista")
 
+    def _leer(self, formulario: dict) -> dict:
+        return leer_cfg(formulario, self._base, self._hoy)
+
     def cambiar(self, formulario: dict) -> dict:
-        cfg, azar = leer_cfg(formulario, self._base), formulario.get("azar")
+        cfg, azar = self._leer(formulario), formulario.get("azar")
         nueva = visual(cfg, azar)
         if nueva != self._ultima_visual:
             self._ultima_visual = nueva
             self._enviar("previsualizar", visual=nueva)
         a = aspecto(cfg, azar)
         self._titulo(a["tema"])
-        return a
+        return {**a, "duracion_hoy": duracion_de_hoy(cfg, self._hoy)}
 
     def dado(self, formulario: dict) -> dict:
-        cfg = leer_cfg(formulario, self._base)
+        cfg = self._leer(formulario)
         favoritos = cfg["favoritos"] if cfg["origen_color"] == "favoritos" else ()
         return generar(fondo_barra(tema_efectivo_barra(cfg)), favoritos)
 
@@ -135,15 +153,15 @@ class Puente:
                 return None
             semillas = semillas_de(acento, winapi.tema_sistema_apps())
         else:
-            base = base_tema(tema_efectivo_app(leer_cfg(formulario, self._base)))
+            base = base_tema(tema_efectivo_app(self._leer(formulario)))
             semillas = semillas_de(color, base)
         return {"tinte": semillas["acento"], **semillas}
 
     def temas(self, formulario: dict) -> dict:
-        return muestras_temas(leer_cfg(formulario, self._base))
+        return muestras_temas(self._leer(formulario))
 
     def colores_tema(self, formulario: dict) -> dict:
-        return paleta_tema(tema_efectivo_app(leer_cfg(formulario, self._base)))
+        return paleta_tema(tema_efectivo_app(self._leer(formulario)))
 
     def elegir_imagen(self) -> str | None:
         import webview
@@ -156,14 +174,18 @@ class Puente:
 
     def probar(self, formulario: dict, que: str) -> None:
         if que in ("aviso", "celebracion"):
-            self._enviar(f"probar_{que}", cfg=leer_cfg(formulario, self._base))
+            self._enviar(f"probar_{que}", cfg=self._leer(formulario))
 
-    def calcular(self, gastos: dict) -> dict:
-        return calcular_gastos(gastos, self._datos["gastos_estado"], self._hoy)
+    def calcular(self, gastos: dict, horario: list) -> dict:
+        return calcular_gastos(gastos, horario, self._datos["gastos_estado"], self._hoy)
+
+    def proximos(self, agenda: dict) -> dict:
+        return proximos_avisos(agenda, self._reloj(), self._recordatorios)
 
     def guardar(self, formulario: dict) -> dict:
         try:
-            resultado = validar(formulario, self._base)
+            resultado = validar(
+                formulario, self._base, self._hoy, self._calendario, self._recordatorios)
         except NoValido as e:
             return {"mensaje": e.mensaje, "pagina": e.pagina, "campo": e.campo}
         resultado.pop("tipo")
@@ -182,7 +204,10 @@ def main() -> None:
         winapi.activar_dpi_por_monitor()
         import webview
         puente = Puente(conexion, datos)
-        inicial = aspecto(puente._base, datos["formulario"]["azar"])
+        inicial = {
+            **aspecto(puente._base, datos["formulario"]["azar"]),
+            "duracion_hoy": duracion_de_hoy(puente._base, puente._hoy),
+        }
         puente._ventana = webview.create_window(
             tx("app.titulo_configurar", nombre=NOMBRE_APP, version=VERSION),
             html=pagina({

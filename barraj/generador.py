@@ -101,7 +101,7 @@ def paleta_sugerida(semillas: dict, fondo_barra: str) -> dict[str, list[str]]:
     trabajo = [oklch_a_hex(l, max(c, 0.05), h), oklch_a_hex(l, max(c, 0.05), h + 50)]
     return {
         "trabajo": trabajo,
-        "descanso": descanso_para(trabajo, random.Random(semillas["acento"]), fondo_barra),
+        "descanso": descanso_para({"colores": trabajo}, random.Random(semillas["acento"]), fondo_barra),
     }
 
 

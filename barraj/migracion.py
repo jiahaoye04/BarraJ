@@ -1,5 +1,6 @@
 """
-Paso de la 2.x a la 3.0: carpeta de datos con el nombre nuevo.
+Paso de la 2.x a la 3.0 (la carpeta de datos con el nombre nuevo) y de la 4.0 a la 4.1
+(un solo horario para la barra y Mis gastos).
 
 Es el único módulo que conoce los nombres antiguos. Sin Tk ni Windows.
 """
@@ -9,11 +10,15 @@ import json
 import os
 import shutil
 
-from . import rutas
+from . import config, rutas
+from .gastos import HORARIO_FABRICA
+from .horario import horario_valido
+from .tiempo import curva_recomendada
 
 CARPETA_ANTIGUA = "barra_jornada"
 MUTEX_ANTIGUO = "Local\\BarraJornada_instancia_unica"
 GUION_ANTIGUO = "barra_jornada.py"
+COPIA_40 = "4.0"                    # preferencias.4.0.json
 
 
 def _copia_exacta(origen: str, destino: str) -> bool:
@@ -75,3 +80,46 @@ def migrar() -> str:
         shutil.rmtree(temporal, ignore_errors=True)
         rutas.usar_carpeta(antigua)
         return "fallo"
+
+
+# ------------------------------------------------------- 4.1: un solo horario
+def cargar_preferencias() -> dict:
+    """
+    Las preferencias y, si son de la 4.0 o anteriores, con el horario semanal: el de Mis
+    gastos si se había cambiado; si no, la duración de siempre de lunes a viernes.
+    """
+    ruta = rutas.preferencias()
+    datos = config.leer_o_apartar(ruta)
+    if isinstance(datos, dict) and "horario" in datos:
+        return config.normalizar_config(datos)
+    gastos = config.leer_json(rutas.gastos())
+    preferencias = _con_horario(datos, gastos)
+    if not isinstance(datos, dict) and os.path.exists(ruta):
+        preferencias["aviso_horario"] = False   # el horario es el de fábrica: no hay nada que contar
+    # Un fichero que está pero no se ha podido leer (dañado, u ocupado un instante) no se
+    # pisa: se repetirá en el próximo arranque. Sin ficheros no hay nada que migrar.
+    leidos = [
+        isinstance(d, dict) for d, r in ((datos, ruta), (gastos, rutas.gastos())) if os.path.exists(r)
+    ]
+    # Antes de pisarlo queda una copia, por si se vuelve a la 4.0: allí no se entienden ni el
+    # horario ni los favoritos nuevos. Sin ella no se guarda, y también se repetirá.
+    if leidos and all(leidos) and (not os.path.exists(ruta) or config.apartar(ruta, COPIA_40)):
+        config.guardar_preferencias(preferencias)
+    return preferencias
+
+
+def _con_horario(datos, gastos) -> dict:
+    preferencias = config.normalizar_config(datos)
+    if isinstance(datos, dict) and "duracion_min" in datos:
+        # Al recordar los ajustes, la 4.0 guardaba la curva ya calculada para esa duración.
+        # Si coincide es la automática, que ahora depende de las horas de cada día.
+        duracion = config.entero(datos["duracion_min"], 1, 24 * 60, 0)
+        if duracion and preferencias["curva"] == curva_recomendada(duracion):
+            preferencias["curva"] = None
+    if isinstance(gastos, dict):
+        suyo = horario_valido(gastos.get("horario"))
+        if suyo and any(suyo) and suyo != HORARIO_FABRICA:
+            preferencias["horario"] = suyo
+        elif gastos.get("activo") and preferencias["horario"] != HORARIO_FABRICA:
+            preferencias["aviso_horario"] = True    # el sueldo por hora sale del horario
+    return preferencias

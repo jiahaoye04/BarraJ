@@ -7,13 +7,13 @@ import shutil
 import time
 
 from . import rutas
-from .azar import receta_valida
-from .color import color_valido
+from .azar import leer_receta
+from .color import color_valido, reparto_valido
+from .horario import HORARIO_DEF, entre_semana, excepciones_validas, horario_valido
 from .monitores import MODOS_MONITOR, ficha_valida
 from .textos import tx
-from .tiempo import CURVAS, minutos_hhmm
+from .tiempo import CURVAS
 
-DURACION_POR_DEFECTO = "8:30"
 COLOR_TRABAJO_DEF = "#2f81f7"       # azul
 COLOR_TRABAJO2_DEF = "#a371f7"      # violeta (segundo color de degradados)
 COLOR_DESCANSO_DEF = "#2ea043"      # verde
@@ -48,6 +48,10 @@ HITOS_DEF = [
     {"tipo": "restante", "valor": "0:10", "mensaje": tx("fabrica.quedan_10")},
 ]
 
+# Solo tienen sentido para otros días: se recuerdan siempre, aunque lo demás sea «solo hoy»
+PERMANENTES = ("horario", "excepciones", "empezar_sola", "margen_min", "favoritos")
+MARGEN_MAX = 60                     # min desde que se ficha hasta estar en el PC
+
 # Avance por saltos: preaviso y aparición
 PREAVISO_DEF = 2                    # s con la cabeza encendida antes de saltar
 RECTA_FINAL_DEF = 10                # min finales en los que se avanza sin saltos
@@ -55,14 +59,17 @@ RECTA_FINAL_DEF = 10                # min finales en los que se avanza sin salto
 
 def config_por_defecto() -> dict:
     return {
-        "duracion_min": minutos_hhmm(DURACION_POR_DEFECTO),
+        "horario": list(HORARIO_DEF),       # minutos, de lunes a domingo
+        "excepciones": {},                  # "2026-12-24" -> minutos; 0 = festivo
+        "aviso_horario": False,             # falta contar que Mis gastos ha cambiado de horario
         "progreso": "real",
-        "curva": None,                      # None = recomendada por horas
+        "curva": None,                      # None = la recomendada para las horas de hoy
         "al_completar": "cerrar",
         "color_extra": COLOR_EXTRA_DEF,
         "inactividad": False,
         "inactividad_min": 10,
         "empezar_sola": False,
+        "margen_min": 0,
         "visibilidad": "siempre",
         "asomar_cada_min": 15,
         "asomar_seg": 5,
@@ -95,6 +102,7 @@ def config_por_defecto() -> dict:
         "avisos": True,
         "hitos": [dict(h) for h in HITOS_DEF],
         "no_molestar": True,
+        "escritorio_remoto": True,          # a pantalla completa, cuenta como trabajo normal
         "descanso_largo": False,
         "descanso_largo_min": 20,
         "descanso_largo_msg": tx("fabrica.descanso_largo"),
@@ -135,7 +143,10 @@ def _estilo(valor, defecto: dict) -> dict:
         colores = [color_valido(valor.get("c1"), c1), color_valido(valor.get("c2"), c2)]
     if len(colores) < COLORES_MIN:
         colores = list(defecto["colores"])
-    return {"tipo": _opcion(valor.get("tipo"), ESTILOS_COLOR, defecto["tipo"]), "colores": colores}
+    estilo = {"tipo": _opcion(valor.get("tipo"), ESTILOS_COLOR, defecto["tipo"]), "colores": colores}
+    if reparto_valido(valor.get("reparto"), len(colores)):      # unos del azar retocados a mano
+        estilo["reparto"] = copy.deepcopy(valor["reparto"])
+    return estilo
 
 
 def _tema_propio(valor, defecto: dict) -> dict:
@@ -167,7 +178,7 @@ def _hitos(valor, defecto: list) -> list:
 def normalizar_config(datos, base: dict | None = None) -> dict:
     """
     Valida un diccionario de configuración clave a clave; lo que falte o no
-    sea válido se toma de `base`. Migra los formatos de la v1.x y de la 2.0 a la 3.0.
+    sea válido se toma de `base`. Migra los formatos de la v1.x y de la 2.0 a la 4.0.
     """
     base = copy.deepcopy(base) if base else config_por_defecto()
     if not isinstance(datos, dict):
@@ -184,8 +195,17 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
             "tipo": "plano", "c1": d.get("color_descanso"), "c2": base["estilo_descanso"]["colores"][1],
         }
 
+    # Hasta la 4.0: la misma duración todos los días. Mis gastos aparte (ver migracion.py)
+    if "horario" not in d:
+        duracion = entero(d.get("duracion_min"), 1, 24 * 60, 0)
+        if duracion:
+            d["horario"] = entre_semana(duracion)
+
     c = {}
-    c["duracion_min"] = entero(d.get("duracion_min"), 1, 24 * 60, base["duracion_min"])
+    c["horario"] = horario_valido(d.get("horario")) or base["horario"]
+    excepciones = excepciones_validas(d.get("excepciones"))
+    c["excepciones"] = base["excepciones"] if excepciones is None else excepciones
+    c["aviso_horario"] = bool(d.get("aviso_horario", base["aviso_horario"]))
     c["progreso"] = _opcion(d.get("progreso"), ("real", "curva"), base["progreso"])
     c["curva"] = d["curva"] if d.get("curva") in CURVAS else base["curva"]
     c["al_completar"] = _opcion(d.get("al_completar"), ("cerrar", "extra"), base["al_completar"])
@@ -193,6 +213,7 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     c["inactividad"] = bool(d.get("inactividad", base["inactividad"]))
     c["inactividad_min"] = entero(d.get("inactividad_min"), 1, 240, base["inactividad_min"])
     c["empezar_sola"] = bool(d.get("empezar_sola", base["empezar_sola"]))
+    c["margen_min"] = entero(d.get("margen_min"), 0, MARGEN_MAX, base["margen_min"])
     c["visibilidad"] = _opcion(d.get("visibilidad"), VISIBILIDADES, base["visibilidad"])
     c["asomar_cada_min"] = entero(d.get("asomar_cada_min"), 1, 240, base["asomar_cada_min"])
     c["asomar_seg"] = entero(d.get("asomar_seg"), 1, 120, base["asomar_seg"])
@@ -212,7 +233,7 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     c["origen_color"] = _opcion(d.get("origen_color"), ORIGENES_COLOR, base["origen_color"])
     favoritos = d.get("favoritos", base["favoritos"])
     c["favoritos"] = (
-        [dict(r) for r in favoritos if receta_valida(r)][-FAVORITOS_MAX:]
+        [r for r in map(leer_receta, favoritos) if r][-FAVORITOS_MAX:]     # convierte los de la 4.0
         if isinstance(favoritos, list) else base["favoritos"]
     )
     c["brillo"] = bool(d.get("brillo", base["brillo"]))
@@ -240,6 +261,7 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     c["avisos"] = bool(d.get("avisos", base["avisos"]))
     c["hitos"] = _hitos(d.get("hitos"), base["hitos"])
     c["no_molestar"] = bool(d.get("no_molestar", base["no_molestar"]))
+    c["escritorio_remoto"] = bool(d.get("escritorio_remoto", base["escritorio_remoto"]))
     c["descanso_largo"] = bool(d.get("descanso_largo", base["descanso_largo"]))
     c["descanso_largo_min"] = entero(
         d.get("descanso_largo_min"), 1, 480, base["descanso_largo_min"]
@@ -255,86 +277,147 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     return c
 
 
-def leer_json(ruta: str):
-    """Contenido del fichero, o None si no existe, no se puede leer o está dañado."""
+ESPERA_OCUPADO_S = 0.04             # entre intentos, si otro programa tiene cogido el fichero
+
+# Ficheros que están pero que otro programa no ha dejado leer. No se sabe lo que hay
+# dentro, así que `escribir_json` no los pisa sin copiarlos antes.
+_sin_leer: set[str] = set()
+
+
+def leer_json(ruta: str, intentos: int = 5):
+    """
+    Contenido del fichero, o None si no existe, está dañado o no se deja leer. Si está
+    cogido un instante (antivirus, copia en la nube), reintenta.
+    """
+    for intento in range(intentos):
+        if intento:
+            time.sleep(ESPERA_OCUPADO_S)
+        try:
+            with open(ruta, "r", encoding="utf-8") as f:
+                datos = json.load(f)
+        except (FileNotFoundError, ValueError):
+            datos = None
+        except OSError:
+            continue
+        _sin_leer.discard(ruta)
+        return datos
+    _sin_leer.add(ruta)
+    return None
+
+
+def sin_leer(*ficheros: str) -> bool:
+    """¿Queda alguno por leer de los que estaban ocupados?"""
+    return not _sin_leer.isdisjoint(ficheros)
+
+
+def se_deja_leer(ruta: str) -> bool:
+    """Un solo intento, sin esperas: para mirarlo cada segundo. Uno que no existe, también."""
     try:
-        with open(ruta, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
+        with open(ruta, "rb") as f:
+            f.read(1)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    return True
 
 
 def escribir_json(ruta: str, datos, intentos: int = 5) -> bool:
     """
     Escritura atómica: un cierre brusco nunca deja el fichero a medias. Si otro
     proceso lo tiene abierto un instante (antivirus, copia en la nube), reintenta.
+    Uno que no se ha podido leer se copia antes; si tampoco se puede, no se toca.
     """
+    if ruta in _sin_leer and os.path.exists(ruta) and not apartar(ruta):
+        return False
     temporal = ruta + ".tmp"
     for intento in range(intentos):
         if intento:
-            time.sleep(0.04)
+            time.sleep(ESPERA_OCUPADO_S)
         try:
             os.makedirs(os.path.dirname(ruta), exist_ok=True)
             with open(temporal, "w", encoding="utf-8") as f:
                 json.dump(datos, f, ensure_ascii=False, indent=1)
             os.replace(temporal, ruta)
+            _sin_leer.discard(ruta)
             return True
         except OSError:
             continue
     return False
 
 
+def apartar(ruta: str, sufijo: str = "danado") -> bool:
+    """Copia el fichero a `.danado.json`, para que el próximo guardado no borre lo que hubiera dentro."""
+    try:
+        shutil.copy2(ruta, f"{os.path.splitext(ruta)[0]}.{sufijo}.json")
+        return True
+    except OSError:
+        return False
+
+
 def leer_o_apartar(ruta: str):
-    """
-    Como `leer_json`, pero si el fichero está dañado guarda una copia
-    `.danado.json`, para que el próximo guardado no borre lo que hubiera dentro.
-    """
+    """Como `leer_json`, pero si el fichero está dañado guarda antes una copia."""
     datos = leer_json(ruta)
-    if not isinstance(datos, dict) and os.path.exists(ruta):
-        try:
-            shutil.copy2(ruta, os.path.splitext(ruta)[0] + ".danado.json")
-        except OSError:
-            pass
+    if not isinstance(datos, dict) and not sin_leer(ruta) and os.path.exists(ruta):
+        apartar(ruta)
     return datos
 
 
-def cargar_preferencias() -> dict:
-    return normalizar_config(leer_o_apartar(rutas.preferencias()))
-
-
 def guardar_preferencias(cfg: dict) -> bool:
-    return escribir_json(rutas.preferencias(), dict(cfg, version=3))
+    return escribir_json(rutas.preferencias(), dict(cfg, version=4))
 
 
-class VigiaPreferencias:
+class Vigia:
     """
-    Detecta cuándo cambia `preferencias.json` por fuera (a mano o, más
-    adelante, desde otro proceso) comparando fecha y tamaño.
+    Detecta cuándo cambia un fichero por fuera (a mano o desde otro proceso)
+    comparando fecha y tamaño.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, ruta: str) -> None:
+        self.ruta = ruta
         self._marca = self._leer_marca()
 
-    @staticmethod
-    def _leer_marca() -> tuple[int, int] | None:
+    def _leer_marca(self) -> tuple[int, int] | None:
         try:
-            info = os.stat(rutas.preferencias())
+            info = os.stat(self.ruta)
             return info.st_mtime_ns, info.st_size
         except OSError:
             return None
 
-    def cambios(self, actuales: dict) -> dict:
+    def olvidar(self) -> None:
+        """El fichero está sin leer: la próxima vez se mira aunque no haya cambiado."""
+        self._marca = None
+
+    def leer(self) -> dict | None:
         """
-        Claves que han cambiado respecto a `actuales`, ya validadas. Vacío si
-        no hay cambios. Un fichero borrado, dañado o a medio escribir se ignora,
-        y una clave que falte o no valga conserva su valor actual.
+        El contenido si ha cambiado. Un fichero borrado, dañado o a medio escribir
+        se ignora; si otro programa lo tiene cogido, se vuelve a intentar.
         """
         marca = self._leer_marca()
         if marca is None or marca == self._marca:
-            return {}
-        datos = leer_json(rutas.preferencias())
+            return None
+        try:
+            with open(self.ruta, "r", encoding="utf-8") as f:
+                datos = json.load(f)
+        except OSError:
+            return None
+        except ValueError:
+            datos = None
         self._marca = marca
-        if not isinstance(datos, dict):
+        return datos if isinstance(datos, dict) else None
+
+
+class VigiaPreferencias(Vigia):
+    def __init__(self) -> None:
+        super().__init__(rutas.preferencias())
+
+    def cambios(self, actuales: dict) -> dict:
+        """
+        Claves que han cambiado respecto a `actuales`, ya validadas. Vacío si no hay
+        cambios. Una clave que falte o no valga conserva su valor actual.
+        """
+        datos = self.leer()
+        if datos is None:
             return {}
         nuevas = normalizar_config(datos, base=actuales)
         return {k: v for k, v in nuevas.items() if v != actuales[k]}

@@ -13,7 +13,7 @@ RUTA = os.path.join(os.path.dirname(__file__), "referencia", "2.1.1.json")
 
 def _jornada(inicio, tramos, cfg, momento, hitos) -> dict:
     j = estado.Jornada(inicio=inicio, tramos=list(tramos))
-    objetivo = cfg["duracion_min"] * 60.0
+    objetivo = cfg["horario"][0] * 60.0
     exp = tiempo.exponente(cfg["progreso"], cfg["curva"])
     datos = (inicio, j.tramos, objetivo, exp, 1920, momento)
     segmentos, px = tiempo.calcular_segmentos(*datos)
@@ -41,6 +41,7 @@ NUEVAS = (
     "empezar_sola",                                                             # 3.0
     "origen_color", "favoritos", "tema_propio", "burbuja_color", "burbuja_fondo",     # 3.1
     "monitor_modo", "monitor_fijo", "monitores_cadena",                         # 3.2
+    "horario", "excepciones", "aviso_horario", "margen_min", "escritorio_remoto",    # 4.1
 )
 
 
@@ -58,11 +59,11 @@ def api_actual() -> SimpleNamespace:
         for nombre in dir(modulo):
             if not nombre.startswith("_"):
                 setattr(api, nombre, getattr(modulo, nombre))
-    api.jornada = _jornada
 
     # La referencia usa el formato de la 2.x: dos colores (c1 y c2) por estilo.
     def normalizar_config(datos, base=None):
         c = config.normalizar_config(datos, config.normalizar_config(base) if base else None)
+        c["duracion_min"] = c["horario"][0]     # la 2.x tenía la misma todos los días
         for clave in NUEVAS:
             c.pop(clave)
         for clave in ("estilo_trabajo", "estilo_descanso"):
@@ -77,6 +78,9 @@ def api_actual() -> SimpleNamespace:
             segmentos = [(a, b, _desde_2x(e)) for a, b, e in segmentos]
             return super().pintar(ancho, alto, fondo, segmentos, *resto)
 
+    # Los casos de jornadas usan el formato de la 2.x, pero con la duración ya en el horario
+    api.jornada = lambda inicio, tramos, cfg, momento, hitos: _jornada(
+        inicio, tramos, {**cfg, "horario": [cfg["duracion_min"]] * 7}, momento, hitos)
     api.normalizar_config = normalizar_config
     api.estilo_para_tema = estilo_para_tema
     api.PintorBarra = PintorBarra

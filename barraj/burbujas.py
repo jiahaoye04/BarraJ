@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING
 from PIL import Image, ImageTk
 
 from .animacion import duracion_aviso, escala_pop
+from .recordatorios import esquivar
 from .texto_color import pintar_texto, tiene_emojis
 from .ventanas import VentanaFlotante, medir_texto, puntos_redondeados
-from .winapi import area_monitor, dpi_ventana, forzar_topmost, pantalla_ocupada, posicion_cursor
+from .winapi import area_monitor, dpi_ventana, forzar_topmost, posicion_cursor
 from .zigzag import ZIGZAG_MUESTREO_S, DetectorZigzag
 
 if TYPE_CHECKING:
@@ -74,13 +75,14 @@ class Burbuja(VentanaFlotante):
 
     def __init__(
         self, root: tk.Tk, texto: str, t: dict, modo: str,
-        objetivo, limites, segundos: float, al_cerrar, pop: bool = True,
+        objetivo, limites, segundos: float, al_cerrar, pop: bool = True, obstaculo=lambda: None,
     ) -> None:
         super().__init__(root)
         self.texto = texto
         self.modo = modo
         self.objetivo = objetivo            # () -> (x, y) en pantalla
         self.limites = limites              # (x, y) -> (izq, arriba, der, abajo)
+        self.obstaculo = obstaculo          # () -> rectángulo que no debe tapar, o None
         self.al_cerrar = al_cerrar
         self.pop = pop
         self._cerrando = False
@@ -162,6 +164,11 @@ class Burbuja(VentanaFlotante):
         # Vertical: casi al instante.
         arriba_cuerpo = punta_y - BURBUJA_COLA - h if encima else punta_y + BURBUJA_COLA
         arriba_cuerpo = max(arriba + 1, min(abajo - h - 1, arriba_cuerpo))
+        x, y = esquivar(
+            (self.cx - w / 2, arriba_cuerpo, w, h), self.obstaculo(), (izq, arriba, der, abajo), BURBUJA_MARGEN_Y)
+        if (x, y) != (self.cx - w / 2, arriba_cuerpo):
+            self.cx, arriba_cuerpo = x + w / 2, y
+            encima = arriba_cuerpo + h <= punta_y
         if primera or self.cy is None:
             self.cy = float(arriba_cuerpo)
         else:
@@ -267,7 +274,7 @@ class GestorBurbujas:
         try:
             if self.actual is None and self.cola:
                 texto, segundos, respetar = self.cola[0]
-                ocupado = respetar and self.app.cfg["no_molestar"] and pantalla_ocupada()
+                ocupado = respetar and self.app.cfg["no_molestar"] and self.app.pantalla_ocupada()
                 if not ocupado:
                     self.cola.pop(0)
                     self.actual = self._mostrar(texto, segundos)
@@ -286,7 +293,7 @@ class GestorBurbujas:
             objetivo, limites = self.app.punta_en_pantalla, self.app.limites_barra
         burbuja = Burbuja(
             self.app.root, texto, self.app.tokens_burbuja(), modo, objetivo, limites,
-            segundos, self._al_cerrar,
+            segundos, self._al_cerrar, obstaculo=lambda: self.app.avisador.rect,
         )
         self.app.root.after(150, lambda: self.app.diagnostico_burbuja(burbuja))
         return burbuja

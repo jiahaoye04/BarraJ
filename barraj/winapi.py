@@ -9,6 +9,7 @@ import winreg
 from ctypes import wintypes
 from datetime import datetime
 
+from .desarrollo import nombre as nombre_propio
 from .monitores import Monitor
 
 user32 = ctypes.windll.user32
@@ -23,6 +24,12 @@ kernel32.SetEvent.argtypes = [wintypes.HANDLE]
 kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
 kernel32.GetTickCount.restype = wintypes.DWORD
 kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+kernel32.OpenProcess.restype = wintypes.HANDLE
+kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+kernel32.QueryFullProcessImageNameW.argtypes = [
+    wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+user32.GetForegroundWindow.restype = wintypes.HWND
+user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 user32.FindWindowExW.restype = wintypes.HWND
 user32.MonitorFromPoint.restype = wintypes.HMONITOR
 user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
@@ -56,6 +63,10 @@ MB_ICONWARNING = 0x30
 # 2 = app a pantalla completa, 3 = Direct3D a pantalla completa,
 # 4 = modo presentación.
 ESTADOS_OCUPADO = (1, 2, 3, 4)
+
+# Los clientes de Escritorio remoto: el de Windows y el de Azure y Microsoft 365
+CLIENTES_REMOTOS = ("mstsc.exe", "msrdc.exe")
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 
 class POINT(ctypes.Structure):
@@ -231,6 +242,17 @@ def activar_dpi_por_monitor() -> str:
     return MODO_DPI
 
 
+def poner_identidad(identidad: str) -> None:
+    """
+    Botón propio en la barra de tareas: sin esto, Windows agrupa la ventana con
+    las de Python. Tiene que ir antes de crear ninguna.
+    """
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(ctypes.c_wchar_p(identidad))
+    except (AttributeError, OSError):
+        pass
+
+
 def dpi_ventana(hwnd: int) -> int:
     try:
         return int(user32.GetDpiForWindow(hwnd)) or 96
@@ -257,8 +279,9 @@ def segundos_inactivo() -> float:
 _MUTEX: list[int] = []              # se sueltan solos al acabar el proceso
 
 
-def es_unica_instancia(nombre: str = "Local\\BarraJ_instancia_unica") -> bool:
+def es_unica_instancia(nombre: str = "") -> bool:
     """Crea un mutex con nombre; si ya existía, hay otra instancia abierta."""
+    nombre = nombre or nombre_propio("Local\\BarraJ_instancia_unica")
     ctypes.set_last_error(0)
     _MUTEX.append(kernel32.CreateMutexW(None, False, nombre))
     return ctypes.get_last_error() != ERROR_ALREADY_EXISTS
@@ -318,9 +341,11 @@ class Llamada:
     abierta, que puede estar esperando en la bandeja sin nada a la vista.
     """
 
-    def __init__(self, nombre: str = "Local\\BarraJ_llamada") -> None:
+    def __init__(self) -> None:
         # Se rearma solo (bManualReset = False): cada llamada se ve una vez.
-        self._evento = kernel32.CreateEventW(None, False, False, nombre)
+        self._evento = kernel32.CreateEventW(
+            None, False, False, nombre_propio("Local\\BarraJ_llamada")
+        )
 
     def llamar(self) -> None:
         kernel32.SetEvent(self._evento)
@@ -389,9 +414,35 @@ def sesion_bloqueada() -> bool:
     return _estado_notificaciones() == 1
 
 
-def pantalla_completa() -> bool:
+def proceso_en_primer_plano() -> str:
+    """Nombre del ejecutable de la ventana activa («mstsc.exe»), o "". No se lee su título."""
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(pid))
+    proceso = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value) if pid.value else None
+    if not proceso:
+        return ""
+    try:
+        ruta, largo = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        if not kernel32.QueryFullProcessImageNameW(proceso, 0, ruta, ctypes.byref(largo)):
+            return ""
+        return os.path.basename(ruta.value).lower()
+    finally:
+        kernel32.CloseHandle(proceso)
+
+
+def _es_escritorio_remoto() -> bool:
+    """
+    ¿Lo que hay a pantalla completa es el cliente de Escritorio remoto? El modo
+    presentación y la sesión bloqueada son de este equipo y cuentan igual.
+    """
+    return _estado_notificaciones() in (2, 3) and proceso_en_primer_plano() in CLIENTES_REMOTOS
+
+
+def pantalla_completa(remoto_es_trabajo: bool = False) -> bool:
     """True con una app a pantalla completa o en modo presentación (no si está bloqueado)."""
-    return _estado_notificaciones() in (2, 3, 4)
+    if _estado_notificaciones() not in (2, 3, 4):
+        return False
+    return not (remoto_es_trabajo and _es_escritorio_remoto())
 
 
 CLAVE_PERMISOS = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore"
@@ -430,9 +481,11 @@ def micro_o_camara_en_uso() -> bool:
     return any(_en_uso(rf"{CLAVE_PERMISOS}\{p}", desde) for p in ("microphone", "webcam"))
 
 
-def pantalla_ocupada() -> bool:
+def pantalla_ocupada(remoto_es_trabajo: bool = False) -> bool:
     """True si hay una app a pantalla completa, presentación o sesión bloqueada."""
-    return _estado_notificaciones() in ESTADOS_OCUPADO
+    if _estado_notificaciones() not in ESTADOS_OCUPADO:
+        return False
+    return not (remoto_es_trabajo and _es_escritorio_remoto())
 
 
 ASFW_ANY = 0xFFFFFFFF

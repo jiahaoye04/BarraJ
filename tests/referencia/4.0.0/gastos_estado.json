@@ -1,0 +1,44 @@
+{
+ "version": 1,
+ "periodo": [
+  "2026-03-01",
+  "2026-04-01"
+ ],
+ "orden": [
+  "m1",
+  "g1",
+  "g2"
+ ],
+ "directo": {
+  "2026-03-12": [
+   [
+    1773300600,
+    1773331200
+   ]
+  ]
+ },
+ "actual": null,
+ "auto_usado": 0.0,
+ "auto_dia": "2026-03-12",
+ "avisado": [
+  "fin:m1",
+  "fin:g1",
+  "fin:g2",
+  "todo"
+ ],
+ "cuotas": {
+  "m1": {
+   "cuota": 2400,
+   "n": 5,
+   "importe": 12000,
+   "fecha": "2026-08"
+  }
+ },
+ "metas": {
+  "m1": {
+   "ahorrado": 0,
+   "aportes": 0,
+   "conseguida": false
+  }
+ }
+}

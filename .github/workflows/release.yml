@@ -40,6 +40,18 @@ jobs:
       - run: python -m unittest
       - run: python empaquetado/compilar.py
 
+      # Al publicar no: un escritorio lento no puede dejar la release sin su .zip
+      - name: Prueba de humo del ejecutable
+        if: github.event_name != 'release'
+        run: python tests/humo.py capturas dist/BarraJ/BarraJ.exe
+
+      - uses: actions/upload-artifact@v7
+        if: always() && github.event_name != 'release'
+        with:
+          name: capturas
+          path: capturas/
+          if-no-files-found: ignore
+
       - uses: actions/upload-artifact@v7
         with:
           name: BarraJ-windows

@@ -44,6 +44,20 @@ class HoraDeEmpezar(unittest.TestCase):
         self.assertEqual(hora, datetime(2026, 3, 3, 8, 10))
 
 
+class MargenDeFichaje(unittest.TestCase):
+    def test_se_resta_de_la_hora_de_siempre(self):
+        hora = datetime(2026, 3, 3, 8, 30)
+        self.assertEqual(tiempo.con_margen(hora, 3), datetime(2026, 3, 3, 8, 27))
+        self.assertEqual(tiempo.con_margen(hora, 0), hora)
+
+    def test_nunca_cae_en_el_dia_anterior(self):
+        self.assertEqual(tiempo.con_margen(datetime(2026, 3, 3, 0, 20), 60), datetime(2026, 3, 3))
+
+    def test_de_0_a_60(self):
+        for valor, leido in ((None, 0), (-1, 0), (3, 3), (99, 60), ("x", 0)):
+            self.assertEqual(config.normalizar_config({"margen_min": valor})["margen_min"], leido)
+
+
 class Cerrada(unittest.TestCase):
     def test_se_guarda_y_una_2x_no_la_tiene(self):
         cfg = config.normalizar_config({})

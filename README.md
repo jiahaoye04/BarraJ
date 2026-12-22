@@ -1,8 +1,10 @@
 🇪🇸 Español · [🇬🇧 English](README.en.md)
 
+<img src="docs/img/logo.png" width="128" alt="Logo de BarraJ: un atardecer sobre el agua">
+
 # BarraJ
 
-![Versión](https://img.shields.io/badge/versi%C3%B3n-4.0.0-2f81f7)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-4.1.0-2f81f7)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776ab)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows%2011-555555)
 ![Dependencias](https://img.shields.io/badge/dependencias-pystray%20%C2%B7%20pillow%20%C2%B7%20pywebview-2e8b57)
@@ -18,16 +20,17 @@ atraviesan.
 - El descanso no cuenta como trabajo: tu hora de salida se recalcula sola.
 - Te avisa con una burbuja junto al cursor cuando llevas la mitad o te
   quedan 10 minutos.
+- Te recuerda la reunión de la una, y no se va hasta que lo ves.
 - Si quieres, te dice qué gasto estás pagando con cada hora.
 - Y al terminar, lo celebra.
 
-> ### 🆕 Novedades de la 4.0 · «Interfaz nueva»
+> ### 🆕 Novedades de la 4.1 · «A su hora»
 >
-> Una **ventana de configuración nueva**, al estilo de Windows 11, y **Mis
-> gastos**: lo que ganas va pagando tus gastos, uno a uno, y tus metas.
+> Un **horario para cada día** de la semana, **recordatorios** que no se van solos,
+> **colores al azar** que combinan y **logo propio**.
 >
-> [Leer las notas de la versión →](docs/notas-de-version/4.0.0.md) ·
-> [Novedades de la 3.2 →](docs/notas-de-version/3.2.0.md)
+> [Leer las notas de la versión →](docs/notas-de-version/4.1.0.md) ·
+> [Novedades de la 4.0 →](docs/notas-de-version/4.0.0.md)
 
 ---
 
@@ -41,6 +44,7 @@ atraviesan.
 - [Inicio con Windows](#inicio-con-windows)
 - [Configuración](#configuración)
 - [Avisos de hito](#avisos-de-hito)
+- [Recordatorios](#recordatorios)
 - [Brillo y avance por saltos](#brillo-y-avance-por-saltos)
 - [Temas](#temas)
 - [Mis gastos](#mis-gastos)
@@ -112,13 +116,14 @@ La versión instalada aparece abajo a la izquierda en **Configurar**.
 2. Rellena:
    - **Hora de inicio**: a qué hora has empezado. Vale `9`, `9:30`, `9.30` o
      `9,30`.
-   - **Trabajo efectivo**: cuántas horas quieres trabajar hoy. `8` o `8:30`.
+   - **Horas de cada día**: cuánto trabajas, de lunes a domingo, sin contar los
+     descansos. `8` o `8:30`. Los días que no trabajas, vacíos.
 3. Pulsa **Empezar jornada**. La barra aparece abajo y empieza a llenarse.
 
 Y ya está. No hay que hacer nada más durante el día.
 
 > **Que no te lo pregunte todo cada mañana.** Activa **Recordar para los próximos
-> días** y mañana vendrá todo rellenado. De fábrica son 8:30 horas. Y si activas
+> días** y mañana vendrá todo rellenado. De fábrica son 8:30 horas de lunes a viernes. Y si activas
 > [el inicio con Windows](#inicio-con-windows), puede empezar sola.
 
 ---
@@ -126,7 +131,7 @@ Y ya está. No hay que hacer nada más durante el día.
 ## El icono de la bandeja
 
 Junto al reloj de Windows aparece un **círculo de color**: es el mando a
-distancia del programa.
+distancia del programa. Mientras espera al día siguiente, es el logo.
 
 - **Clic izquierdo** → cambia entre **trabajo** y **descanso**.
 - **Clic derecho** → menú:
@@ -135,7 +140,8 @@ distancia del programa.
 |---|---|
 | **Cambiar modo** | Lo mismo que el clic izquierdo. |
 | **Configurar** | Abre la ventana de configuración. |
-| **Mis gastos** | Abre esa página de la configuración. |
+| **Mis gastos** y **Recordatorios** | Abren esa página de la configuración. |
+| **Hoy trabajo…** | Otra duración, solo para hoy. |
 | **🎲 Otros colores para hoy** | Cambia los colores de la barra por otros al azar. |
 | **Guardar estos colores en favoritos** | Guarda el estilo de los colores al azar de hoy. |
 | **Probar celebración** | Lanza la celebración elegida, para verla sin esperar. |
@@ -172,7 +178,7 @@ teclado, la barra pasa a descanso **desde tu último movimiento**. Al volver,
 una burbuja te dice cuánto ha contado.
 
 No se marca en una **llamada** (con el micrófono o la cámara en uso) ni con algo
-a **pantalla completa**. Si aun así se equivoca, **Deshacer descanso automático**
+a **pantalla completa**, salvo el Escritorio remoto. Si aun así se equivoca, **Deshacer descanso automático**
 en la bandeja.
 
 ---
@@ -185,7 +191,10 @@ En **Configurar → General → Arranque**:
   de inicio.
 - **Empezar sola**: no pregunta. La jornada empieza
   con la hora a la que inicias sesión o vuelves al equipo, y un aviso te la
-  dice. Si no es correcta, cámbiala en **Configurar**.
+  dice. Si no es correcta, cámbiala en **Configurar**. Los días sin horas en tu
+  horario no empieza: espera en la bandeja.
+- **Margen de fichaje**: los minutos desde que fichas hasta que estás en el PC. Se
+  restan de la hora de inicio.
 
 **¿Suspendes el equipo en vez de apagarlo?** También funciona. Al acabar la
 jornada, la barra se quita y BarraJ espera en la bandeja. Cuando vuelves otro
@@ -201,23 +210,31 @@ horas sin tocar el equipo, y nunca empieza solo antes de las 5:00.
 
 ![La página Apariencia](docs/img/apariencia.png)
 
-Siete páginas. Casi todo lo visual se ve **en directo** en la barra mientras
+Ocho páginas. Casi todo lo visual se ve **en directo** en la barra mientras
 tocas; **Cancelar** lo deja todo como estaba.
 
-Sin **Recordar para los próximos días**, los cambios valen solo para hoy.
+Sin **Recordar para los próximos días**, los cambios valen solo para hoy. El horario, las otras fechas, *Empezar sola*, el
+margen, los favoritos, los recordatorios y Mis gastos se guardan siempre.
 
 ### General
 
-- **Hora de inicio** y **trabajo efectivo**.
+![La página General](docs/img/general.png)
+
+- **Hora de inicio** y **horas de trabajo de hoy**. Si cambias las horas, valen solo
+  para hoy.
+- **Horario**: las horas de cada día de la semana. Un día vacío es que no trabajas.
+- **Horas de otra fecha**: para los días distintos, como «24/12 → 5:00». Sin horas, es
+  un festivo. Se borran solas a los dos meses.
 - **Avance de la barra**:
   - *Real*: ritmo constante.
   - *Equilibrado*: lento al principio y rápido al final, que es como se
-    siente el día. Cuatro intensidades: Lineal, Suave, Media, Fuerte. De
-    serie, la que mejor encaja con tus horas.
+    siente el día. Cuatro intensidades: Lineal, Suave, Media y Fuerte. De
+    serie es *Automática*: la que mejor encaja con las horas de cada día.
 - **Al completar la jornada**: celebrar y cerrar, o celebrar y **contar horas
   extra**.
 - **Inactividad**: descanso automático.
-- **Arranque**: [inicio con Windows](#inicio-con-windows) y empezar sola.
+- **Arranque**: [inicio con Windows](#inicio-con-windows), empezar sola y margen de
+  fichaje.
 
 ### Barra
 
@@ -243,7 +260,8 @@ Sin **Recordar para los próximos días**, los cambios valen solo para hoy.
 - **Paletas**: Océano, Atardecer, Aurora, Neón, Bosque, Fuego, Lavanda y
   Grafito.
 - **Colores de cada jornada**: los tuyos, **nuevos al azar** o al azar a partir
-  de **tus favoritos**. El dado 🎲 los cambia solo por hoy. *Guardar en
+  de **tus favoritos**. Los del trabajo salen de tres estilos: un tono, dos vecinos o uno
+  dominante con un toque de otro. El dado 🎲 los cambia solo por hoy. *Guardar en
   favoritos* guarda el estilo, no los colores: cada vez sale un degradado distinto de la
   misma familia.
 - **Vista previa** animada, encima de los botones.
@@ -259,7 +277,7 @@ Sin **Recordar para los próximos días**, los cambios valen solo para hoy.
 Si desconectas un monitor elegido, la barra se queda en los demás o vuelve al
 principal, y regresa sola cuando lo conectes.
 
-### Avisos, Celebración, Apariencia y Mis gastos
+### Avisos, Recordatorios, Celebración, Apariencia y Mis gastos
 
 Tienen su propia sección más abajo.
 
@@ -297,8 +315,29 @@ En la misma página, cada hito tiene tipo, valor y mensaje:
   equilibrado.
 - Cada hito salta **una vez al día**, aunque reinicies.
 - **No molestar**: con un juego, un vídeo a pantalla completa, una
-  presentación o la sesión bloqueada, los avisos esperan.
+  presentación o la sesión bloqueada, los avisos esperan. El **Escritorio remoto** a
+  pantalla completa es trabajo normal, y no los retiene. Se puede cambiar.
 - **Aviso de descanso largo**, opcional, con la variable `{descanso}`.
+
+---
+
+## Recordatorios
+
+![La página Recordatorios, con datos inventados](docs/img/recordatorios.png)
+
+Avisos a una hora, en **Configurar → Recordatorios** o desde la bandeja. Cada uno tiene
+nombre, hora, minutos de antelación (varios, si quieres; `0` es a su hora) y cuándo se
+repite: una vez, cada día o algunos días.
+
+- Salen en una **ventana encima de la barra**, que no se va sola ni te quita el foco.
+  **Vale** la cierra y **En 5 min** la repite.
+- Salen **siempre**: con algo a pantalla completa, en un descanso, con los avisos en
+  silencio y los días que no trabajas. BarraJ tiene que estar abierta.
+- Si el equipo estaba suspendido, al volver sale el último que tocaba. Si empezó hace
+  más de una hora, una burbuja te dice cuál te has perdido.
+- Una **marca en la barra** enseña dónde cae cada uno si trabajas sin parar desde ahora.
+  Al pasar el ratón se ve cuál es.
+- Los de una vez se borran solos al día siguiente.
 
 ---
 
@@ -357,14 +396,15 @@ avisos usan siempre el tiempo real.
 
 ![La página Mis gastos, con datos inventados](docs/img/mis-gastos.png)
 
-Opcional. Escribe tu **sueldo** (neto al mes o por hora), tu **horario** y tus
-**gastos**, y cada hora con la barra encendida irá pagando uno:
+Opcional. Escribe tu **sueldo** (neto al mes o por hora) y tus **gastos**, y cada
+hora con la barra encendida irá pagando uno. El horario es el de **General**.
 
 - Cada gasto se ve **en tiempo de trabajo**.
 - El orden se **sortea cada mes**.
 - Una burbuja avisa al empezar y al terminar de pagar cada uno, y el tooltip de la
   barra dice cuál toca: *«Ahora pagando: Gimnasio (63 %)»*.
-- **Los días que no abras BarraJ** se completan con tu horario: cuentan como
+- **Los días que no abras BarraJ** se completan con tu horario, sin mirar las horas de
+  otra fecha: un festivo se cobra igual. Cuentan como
   ganados, pero no pagan. Si por unas vacaciones ya no da tiempo a pagarlo todo,
   esas horas cubren lo que falte.
 
@@ -399,7 +439,7 @@ Celebración**:
 Puedes seguir trabajando mientras: no bloquea nada. Después, según lo que
 hayas elegido, la barra **se cierra sola** o **sigue contando horas extra**
 en su propio color. Con el [inicio con Windows](#inicio-con-windows) activado,
-al cerrarse espera en la bandeja al día siguiente.
+o si queda algún recordatorio para hoy, al cerrarse espera en la bandeja.
 
 ---
 
@@ -419,6 +459,13 @@ minutos o desactiva la opción.
 **¿La barra tapa los menús del clic derecho?**
 No. Mientras haya un menú abierto, se queda debajo, y al cerrarlo vuelve
 arriba en menos de medio segundo.
+
+**Es sábado y BarraJ no empieza.**
+Ese día no tiene horas en tu horario. Si trabajas, haz clic en su icono de la bandeja y
+pulsa **Empezar jornada**.
+
+**He reiniciado el equipo y el recordatorio que tenía abierto no ha vuelto.**
+Lo ya avisado no se repite. Si tiene más antelaciones, saldrán las que falten.
 
 **La barra desaparece con algunos programas.**
 Con los que van a pantalla completa de verdad (vídeos, juegos con F11). Vuelve
@@ -476,11 +523,18 @@ Todo se queda en tu equipo, en `%APPDATA%\BarraJ\`:
 |---|---|---|
 | `preferencias.json` | Tu configuración recordada | Nunca, salvo que lo borres tú |
 | `estado.json` | El progreso de hoy | Con *Terminar*, o al cerrarse sola al final del día; al día siguiente ya no se usa |
-| `gastos.json` | Tu sueldo, horario, gastos y metas | Nunca, salvo que lo borres tú |
+| `recordatorios.json` | Tus recordatorios | Los de una vez, al día siguiente |
+| `recordatorios_estado.json` | Lo que ya se ha avisado o pospuesto | Nunca, salvo que lo borres tú |
+| `gastos.json` | Tu sueldo, gastos y metas | Nunca, salvo que lo borres tú |
 | `gastos_estado.json` | Las horas del mes, el sorteo y lo ahorrado para las metas | Nunca, salvo que lo borres tú |
 
 Se escriben de forma segura: un apagado brusco no los deja a medias. Si editas
-`preferencias.json` a mano, los cambios se aplican al momento.
+`preferencias.json` o `recordatorios.json` a mano, los cambios se aplican al momento.
+
+- `….danado.json` es la copia de un fichero que no se entendía, antes de volver a
+  escribirlo.
+- `preferencias.4.0.json` es tu configuración de antes de la 4.1. Para volver a la 4.0,
+  ponla en el lugar de `preferencias.json`.
 
 Si vienes de la 2.x, la carpeta antigua, `%APPDATA%\barra_jornada\`, se queda
 como respaldo. Puedes borrarla cuando quieras.
@@ -491,7 +545,8 @@ como respaldo. Puedes borrarla cuando quieras.
 
 | Versión | Fecha | Lo principal |
 |---------|-------|--------------|
-| **4.0.0** | 2026-12-07 | Ventana de configuración nueva, Mis gastos y metas · [notas](docs/notas-de-version/4.0.0.md) |
+| **4.1.0** | 2026-12-22 | Horario por días, recordatorios, margen de fichaje, colores que combinan, logo · [notas](docs/notas-de-version/4.1.0.md) |
+| 4.0.0 | 2026-12-07 | Ventana de configuración nueva, Mis gastos y metas · [notas](docs/notas-de-version/4.0.0.md) |
 | 3.2.0 | 2026-12-07 | Monitor fijo, siguiendo al ratón o en cadena; las llamadas no son descanso · [notas](docs/notas-de-version/3.2.0.md) |
 | 3.1.0 | 2026-12-07 | Colores al azar, favoritos, degradados de 5 colores, 8 temas y generador · [notas](docs/notas-de-version/3.1.0.md) |
 | 3.0.0 | 2026-12-07 | `BarraJ.exe`, inicio con Windows, empezar sola, nombre único · [notas](docs/notas-de-version/3.0.0.md) |

@@ -3,6 +3,7 @@
 import os
 
 NOMBRE_CARPETA = "BarraJ"
+RECURSOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "recursos")
 
 _carpeta: str | None = None
 
@@ -21,6 +22,11 @@ def usar_carpeta(ruta: str | None) -> None:
     _carpeta = ruta
 
 
+def icono() -> str:
+    """El logo, en los tamaños que pide Windows: 16, 32, 64 y 256 px."""
+    return os.path.join(RECURSOS, "barraj.ico")
+
+
 def estado() -> str:
     return os.path.join(carpeta(), "estado.json")
 
@@ -35,6 +41,14 @@ def gastos() -> str:
 
 def gastos_estado() -> str:
     return os.path.join(carpeta(), "gastos_estado.json")
+
+
+def recordatorios() -> str:
+    return os.path.join(carpeta(), "recordatorios.json")
+
+
+def recordatorios_estado() -> str:
+    return os.path.join(carpeta(), "recordatorios_estado.json")
 
 
 # Diagnóstico: crea un fichero vacío "diagnostico.on" en la carpeta de datos

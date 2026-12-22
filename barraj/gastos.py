@@ -30,6 +30,7 @@ IMPORTE_MAX = 100_000_000           # céntimos: un millón de euros
 AVISO_MINIMO_S = 5 * 60             # por debajo, un gasto solo avisa al terminar
 PERIODOS_MAX = 600                  # al estimar fechas: más allá, «nunca»
 CASI = 1e-6
+HORARIO_FABRICA = [480] * 5 + [0, 0]     # el que traía hasta la 4.0, cuando era suyo
 
 
 # ------------------------------------------------------------------- importes
@@ -64,7 +65,7 @@ def gastos_por_defecto() -> dict:
         "activo": False,
         "avisos": True,
         "sueldo": {"tipo": "periodo", "por_hora": 0, "neto": 0},
-        "horario": [480] * 5 + [0, 0],      # minutos, de lunes a domingo
+        "horario": list(HORARIO_FABRICA),   # copia del de General, que es el que manda
         "dia_inicio": 1,
         "gastos": [],                       # {"id", "nombre", "precio", "periodicidad"}
         "metas": [],                        # {"id", "nombre", "importe", "fecha": "2027-03" o None}
@@ -656,11 +657,18 @@ def texto_aviso(aviso: dict, azar=random) -> str:
 
 
 # ------------------------------------------------------------------- ficheros
-def cargar() -> Cuentas:
-    return Cuentas(leer_o_apartar(rutas.gastos()), leer_o_apartar(rutas.gastos_estado()))
+def cargar(horario: list[int]) -> Cuentas:
+    """Con el horario de General: el del fichero solo es una copia."""
+    cuentas = Cuentas(leer_o_apartar(rutas.gastos()), leer_o_apartar(rutas.gastos_estado()))
+    cuentas.datos["horario"] = list(horario)
+    return cuentas
 
 
 def guardar_datos(cuentas: Cuentas) -> bool:
+    """
+    Con una copia del horario: si se vuelve a la 4.0 lo encuentra, y si no se pudo
+    guardar la migración de las preferencias, al repetirla sale lo mismo.
+    """
     return escribir_json(rutas.gastos(), {"version": 1, **cuentas.datos})
 
 

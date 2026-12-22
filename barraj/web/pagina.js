@@ -215,14 +215,43 @@ const activo = (o, k, titulo, pista) => fila(titulo, pista, interruptor(o, k, ti
 const pares = (valores, prefijo) => valores.map((v) => [v, t(prefijo + v)]);
 
 /* ---------------------------------------------------------------- General */
+/* Las horas de hoy siguen al horario mientras no se escriban a mano; borrarlas vuelve a él. */
+function campoHoy() {
+  const hoy = {
+    get valor() { return F.duracion; },
+    set valor(v) { F.duracion = v; F.solo_hoy = v.trim() !== ""; },
+  };
+  const i = texto(hoy, "valor", { className: "corto", "data-campo": "duracion", "aria-label": t("general.duracion"), onblur: () => refrescar() });
+  alRefrescar(() => { if (!F.solo_hoy && document.activeElement !== i) i.value = F.duracion = aspecto.duracion_hoy; });
+  return i;
+}
+
+function listaFechas() {
+  const filas = h("div", { className: "fechas" });
+  const pintar = () => filas.replaceChildren(...F.excepciones.map((x, i) => h("div", { className: "control" },
+    texto(x, "fecha", { className: "corto", placeholder: "24/12", "data-campo": "fecha-" + i, "aria-label": t("general.excepcion_fecha") }), "→",
+    texto(x, "horas", { className: "corto", placeholder: t("general.excepcion_festivo"), "data-campo": "horas-" + i, "aria-label": t("general.excepcion_horas") }),
+    quitar(() => { F.excepciones.splice(i, 1); pintar(); cambio(); }, t("general.excepcion_quitar")))));
+  pintar();
+  return bloque(t("general.excepciones"), h("div", { className: "pista" }, t("general.excepciones_pista")), filas,
+    boton(t("general.excepcion_anadir"), () => { F.excepciones.push({ fecha: "", horas: "" }); pintar(); cambio(); filas.lastChild.querySelector("input").focus(); }));
+}
+
 function paginaGeneral() {
+  const dias = F.horario.map((_, i) => texto(F.horario, i, { "data-campo": "horario-" + i, placeholder: "—" }));
+  const semana = h("div", { className: "dias" }, dias.map((d, i) => h("label", {}, t("dia." + i), d)));
+  const copiarLunes = () => { for (let i = 1; i < 5; i++) { F.horario[i] = dias[i].value = dias[0].value; dias[i].classList.remove("mal"); } cambio(); };
   return [
-    ...seccion(t("general.hoy"), tarjeta(
-      D.empezar && fila(t("general.inicio"), t("general.inicio_pista"), texto(F, "inicio", { className: "corto", "data-campo": "inicio", "aria-label": t("general.inicio") })),
-      fila(t("general.duracion"), t("general.duracion_pista"), texto(F, "duracion", { className: "corto", "data-campo": "duracion", "aria-label": t("general.duracion") })))),
+    ...(!D.empezar ? [] : seccion(t("general.hoy"), tarjeta(
+      fila(t("general.inicio"), D.margen ? t("general.inicio_margen", D) : t("general.inicio_pista"), texto(F, "inicio", { className: "corto", "data-campo": "inicio", "aria-label": t("general.inicio") })),
+      fila(t("general.duracion"), t("general.duracion_pista"), campoHoy())))),
+    ...seccion(t("general.horario"), tarjeta(
+      bloque(t("general.horario_dias"), h("div", { className: "pista", style: { "margin-bottom": "9px" } }, t("general.horario_pista")),
+        semana, h("div", { className: "botones", style: { "margin-top": "10px" } }, boton(t("general.copiar_lunes"), copiarLunes))),
+      listaFechas())),
     ...seccion(t("general.avance"), tarjeta(
       fila(t("general.ritmo"), t("general.ritmo_pista"), segmentos(C, "progreso", [["real", t("general.avance_real")], ["curva", t("general.avance_curva")]], t("general.ritmo"))),
-      mostrarSi(sub(t("general.intensidad"), null, segmentos(C, "curva", pares(O.curvas, "curva."), t("general.intensidad"))), () => C.progreso === "curva"))),
+      mostrarSi(sub(t("general.intensidad"), t("general.intensidad_pista"), segmentos(C, "curva", [[null, t("curva.auto")], ...pares(O.curvas, "curva.")], t("general.intensidad"))), () => C.progreso === "curva"))),
     ...seccion(t("general.completar"), tarjeta(
       fila(t("general.tras_celebrar"), null, segmentos(C, "al_completar", [["cerrar", t("general.completar_cerrar")], ["extra", t("general.completar_extra")]], t("general.completar"))),
       mostrarSi(sub(t("general.color_extra"), null, color(() => C.color_extra, (v) => { C.color_extra = v; }, t("general.color_extra"))), () => C.al_completar === "extra"))),
@@ -231,7 +260,8 @@ function paginaGeneral() {
       mostrarSi(sub(t("general.descanso_auto_tras"), null, numero(C, "inactividad_min", 1, 240, t("general.descanso_auto_tras"), t("comun.min"))), () => C.inactividad))),
     ...seccion(t("general.arranque"), tarjeta(
       activo(F, "con_windows", t("general.con_windows"), t("general.arranque_pista")),
-      mostrarSi(activo(C, "empezar_sola", t("general.empezar_sola"), t("general.empezar_sola_pista")), () => F.con_windows))),
+      mostrarSi(activo(C, "empezar_sola", t("general.empezar_sola"), t("general.empezar_sola_pista")), () => F.con_windows),
+      fila(t("general.margen"), t("general.margen_pista"), numero(C, "margen_min", 0, O.margen_max, t("general.margen"), t("comun.min"))))),
   ];
 }
 
@@ -250,6 +280,7 @@ function ponerColores(nuevos) {
   for (const [modo, colores] of Object.entries(nuevos)) {
     const estilo = C["estilo_" + modo];
     estilo.colores = [...colores];
+    delete estilo.reparto;                  // era de los colores del azar
     if (estilo.tipo === "plano") estilo.tipo = "degradado";
   }
   cambio();
@@ -267,6 +298,7 @@ function tarjetaColor(modo) {
   const cambiarNumero = (n) => {
     pasarAFijo();
     const c = C["estilo_" + modo].colores;
+    delete C["estilo_" + modo].reparto;     // era para el número de colores que había
     if (n > 0 && c.length < max) c.push(c[0]); else if (n < 0 && c.length > min) c.pop();
     cambio();
   };
@@ -414,9 +446,66 @@ function paginaAvisos() {
     nota(t("avisos.cerrar_pista"))),
     ...seccion(t("avisos.comportamiento"), tarjeta(
       activo(C, "no_molestar", t("avisos.no_molestar"), t("avisos.no_molestar_pista")),
+      activo(C, "escritorio_remoto", t("avisos.escritorio_remoto"), t("avisos.escritorio_remoto_pista")),
       activo(C, "descanso_largo", t("avisos.descanso_largo")),
       mostrarSi(sub(t("avisos.descanso_largo_tras"), null, numero(C, "descanso_largo_min", 1, 480, t("avisos.descanso_largo_tras"), t("comun.min"))), () => C.descanso_largo),
       mostrarSi(bloque(texto(C, "descanso_largo_msg", { className: "largo", "aria-label": t("avisos.col_mensaje") }), nota(t("avisos.descanso_largo_pista"))), () => C.descanso_largo))),
+  ];
+}
+
+/* ---------------------------------------------------------- Recordatorios */
+let proximos = {}, turnoProximos = 0;
+async function verProximos() {
+  const mio = ++turnoProximos, r = await api().proximos(F.agenda);
+  if (mio === turnoProximos) { proximos = r; refrescar(); }
+}
+
+function diasSueltos(r) {
+  const grupoDias = h("div", { className: "segmentos", role: "group", "aria-label": t("recordatorios.dias"), "data-campo": "dias-" + r.id, tabIndex: -1 },
+    F.horario.map((_, d) => {
+      const b = h("button", { onclick: () => { r.dias = r.dias.includes(d) ? r.dias.filter((x) => x !== d) : [...r.dias, d].sort(); cambio(); } }, t("dia." + d));
+      alRefrescar(() => b.setAttribute("aria-pressed", r.dias.includes(d)));
+      return b;
+    }));
+  return mostrarSi(grupoDias, () => r.repite === "dias");
+}
+
+function paginaRecordatorios() {
+  const A = F.agenda, caja = h("div"), repintar = zona();
+  const pintar = () => repintar(() => {
+    caja.replaceChildren(...(A.recordatorios.length ? A.recordatorios.map((r, i) => h("div", { className: "partida" },
+      h("div", { className: "linea" },
+        interruptor(r, "activo", t("recordatorios.activo")),
+        texto(r, "nombre", { className: "nombre", placeholder: t("recordatorios.nombre_ejemplo"), maxLength: 60, "data-campo": "nombre-" + r.id, "aria-label": t("recordatorios.nombre") }),
+        texto(r, "hora", { className: "corto", placeholder: "13:00", "data-campo": "hora-" + r.id, "aria-label": t("recordatorios.hora") }),
+        texto(r, "antelaciones", { className: "corto", placeholder: "0", "data-campo": "antelaciones-" + r.id, "aria-label": t("recordatorios.antelaciones"), title: t("recordatorios.antelaciones") }),
+        t("recordatorios.min_antes"),
+        quitar(() => { A.recordatorios.splice(i, 1); pintar(); cambio(); }, t("recordatorios.quitar"))),
+      h("div", { className: "linea cuando" },
+        desplegable(r, "repite", pares(O.repeticiones, "repite."), t("recordatorios.repite")),
+        mostrarSi(texto(r, "fecha", { className: "corto", placeholder: "24/12", "data-campo": "fecha-" + r.id, "aria-label": t("recordatorios.fecha") }), () => r.repite === "una"),
+        diasSueltos(r), h("span", { className: "pista" }, dato(() => proximos[r.id]))))) : [h("div", { className: "vacio" }, t("recordatorios.vacio"))]));
+  });
+  pintar();
+  let antes = JSON.stringify(A), espera = 0;
+  alRefrescar(() => {
+    const ahora = JSON.stringify(A);
+    if (ahora !== antes) { antes = ahora; clearTimeout(espera); espera = setTimeout(verProximos, 150); }
+  });
+  verProximos();
+  return [
+    h("div", { className: "pista", style: { "margin-bottom": "12px" } }, t("recordatorios.pista")),
+    tarjeta(caja, bloque(boton(t("recordatorios.anadir"), () => {
+      const [, mes, dia] = D.calendario.split("-").map(Number);
+      A.recordatorios.push({
+        id: crypto.getRandomValues(new Uint32Array(2)).join(""), nombre: "", hora: "", antelaciones: O.antelaciones,
+        repite: "una", fecha: `${dia}/${mes}`, dias: [], activo: true,
+      });
+      pintar(); cambio();
+      caja.lastChild.querySelector("input").focus();
+    }))),
+    nota(t("recordatorios.antelaciones_pista")),
+    ...seccion(t("recordatorios.en_la_barra"), tarjeta(activo(A, "marcas", t("recordatorios.marcas"), t("recordatorios.marcas_pista")))),
   ];
 }
 
@@ -483,7 +572,7 @@ function paginaApariencia() {
 /* ------------------------------------------------------------- Mis gastos */
 let turno = 0, temporizadorGastos = 0;
 async function recalcular() {
-  const mio = ++turno, r = await api().calcular(G);
+  const mio = ++turno, r = await api().calcular(G, F.horario);
   if (mio === turno) { calculo = r; refrescar(); }
 }
 const cambioGastos = () => { clearTimeout(temporizadorGastos); temporizadorGastos = setTimeout(recalcular, 150); };
@@ -546,7 +635,8 @@ function paginaGastos() {
       mostrarSi(fila(t("gastos.neto"), dato(() => calculo?.resumen && t("gastos.sale_a", calculo.resumen)), texto(G.sueldo, "neto", { className: "dinero", "data-campo": "neto", placeholder: "0,00", "aria-label": t("gastos.neto") }), "€"), () => G.sueldo.tipo === "periodo"),
       mostrarSi(fila(t("gastos.por_hora"), null, texto(G.sueldo, "por_hora", { className: "dinero", "data-campo": "por_hora", placeholder: "0,00", "aria-label": t("gastos.por_hora") }), "€"), () => G.sueldo.tipo === "hora"),
       bloque(t("gastos.horario"), h("div", { className: "pista", style: { "margin-bottom": "9px" } }, t("gastos.horario_pista")),
-        h("div", { className: "dias" }, G.horario.map((_, i) => h("label", {}, t("dia." + i), texto(G.horario, i, { "data-campo": "horario-" + i, placeholder: "—" }))))),
+        h("div", { className: "dias fijos" }, F.horario.map((horas, i) => h("div", {}, t("dia." + i), h("b", {}, horas.trim() || "—")))),
+        h("div", { className: "botones", style: { "margin-top": "10px" } }, boton(t("gastos.horario_cambiar"), () => { irA("general"); document.querySelector('[data-campo="horario-0"]').focus(); }))),
       fila(t("gastos.dia_inicio"), t("gastos.dia_inicio_pista"), numero(G, "dia_inicio", 1, 31, t("gastos.dia_inicio"))))),
     ...seccion(t("gastos.gastos"), listaPartidas("gastos", "precio", t("gastos.vacio"), t("gastos.anadir"),
       (p) => desplegable(p, "periodicidad", pares(O.periodicidades, "periodicidad."), t("gastos.periodicidad")),
@@ -570,7 +660,8 @@ function paginaGastos() {
 /* ------------------------------------------------------- navegación y pie */
 const PAGINAS = {
   general: [0xE823, paginaGeneral], barra: [0xE75F, paginaBarra], monitores: [0xE7F4, paginaMonitores],
-  avisos: [0xEA8F, paginaAvisos], celebracion: [0xE76E, paginaCelebracion], apariencia: [0xE790, paginaApariencia],
+  avisos: [0xEA8F, paginaAvisos], recordatorios: [0xE787, paginaRecordatorios], celebracion: [0xE76E, paginaCelebracion],
+  apariencia: [0xE790, paginaApariencia],
   gastos: [0xE8C7, paginaGastos],
 };
 let actual = "";
