@@ -84,10 +84,10 @@ def leer_horas(texto: str) -> int:
     return minutos
 
 
-def leer_fecha(texto: str, hoy: date) -> date:
+def leer_fecha(texto: str, hoy: date, atras: timedelta = CADUCAN) -> date:
     """
-    «24/12» o «24/12/2026». Sin año, la próxima vez que caiga (o la última, si hace
-    menos de lo que tardan en borrarse). ValueError si no es una fecha.
+    «24/12» o «24/12/2026». Sin año, la próxima vez que caiga, o la última si no hace
+    más de `atras` (lo que tardan en borrarse). ValueError si no es una fecha.
     """
     partes = [int(p) for p in texto.strip().replace("-", "/").replace(".", "/").split("/")]
     if len(partes) == 3:
@@ -99,14 +99,14 @@ def leer_fecha(texto: str, hoy: date) -> date:
             fecha = date(anio, mes, dia)
         except ValueError:
             continue
-        if fecha >= hoy - CADUCAN:
+        if fecha >= hoy - atras:
             return fecha
     raise ValueError("no existe")
 
 
-def formatear_fecha(fecha: date, hoy: date) -> str:
+def formatear_fecha(fecha: date, hoy: date, atras: timedelta = CADUCAN) -> str:
     """Sin año si al leerla otra vez sale la misma y no queda lejos."""
     corta = f"{fecha.day}/{fecha.month}"
-    if leer_fecha(corta, hoy) == fecha and fecha - hoy < timedelta(days=365):
+    if leer_fecha(corta, hoy, atras) == fecha and fecha - hoy < timedelta(days=365):
         return corta
     return f"{corta}/{fecha.year}"

@@ -12,6 +12,10 @@ ESTELA_SALTO = 1.6                  # la estela es más larga en preaviso y salt
 BRILLO_HALO = 6                     # px de halo por delante de la punta
 
 
+# Marca de un recordatorio, a 96 ppp
+AVISO_MEDIO = 1                   # px a cada lado del centro
+AVISO_CORTE = 2                     # px de fondo que la separan del color de la barra
+
 PASOS_DEGRADADO = 512               # se calculan estos colores y se estiran al ancho
 
 
@@ -71,6 +75,8 @@ class PintorBarra:
         marcas: list,
         estela: int = BRILLO_ANCHO,
         recorte: tuple[int, int] | None = None,
+        avisos: list = (),
+        escala: float = 1.0,
     ) -> Image.Image:
         fila = Image.new("RGB", (ancho, 1), hex_a_rgb(fondo))
         desplazamiento = int((t_anim / PERIODO_MOVIMIENTO) % 1.0 * ancho)
@@ -98,6 +104,9 @@ class PintorBarra:
                     else:
                         px[xm, 0] = mezclar_rgb(px[xm, 0], contraste, 0.22)
 
+        for xa in avisos:
+            self._aviso(px, ancho, xa, hex_a_rgb(fondo), hex_a_rgb(color_contraste(fondo)), escala)
+
         if brillo > 0.01 and px_borde > 0:
             self._brillo(px, ancho, px_borde, brillo, estela)
 
@@ -106,6 +115,18 @@ class PintorBarra:
         if alto != 1:
             fila = fila.resize((fila.width, alto), Image.NEAREST)
         return fila
+
+    @staticmethod
+    def _aviso(px, ancho: int, x: int, fondo, color, escala: float) -> None:
+        """
+        La marca de un recordatorio: un trazo macizo con un corte a cada lado. Las de las
+        horas son una línea tenue, y los descansos, un tramo de otro color.
+        """
+        medio, corte = max(1, int(AVISO_MEDIO * escala + 0.5)), max(1, int(AVISO_CORTE * escala + 0.5))
+        x = max(medio, min(ancho - 1 - medio, x))
+        for d in range(-medio - corte, medio + corte + 1):
+            if 0 <= x + d < ancho:
+                px[x + d, 0] = color if abs(d) <= medio else fondo
 
     @staticmethod
     def _brillo(px, ancho: int, borde: int, intensidad: float, estela: int) -> None:

@@ -2,7 +2,7 @@ import copy
 import json
 import os
 import unittest
-from datetime import date
+from datetime import date, datetime
 
 from barraj import config, formulario, gastos, ventana
 from barraj.azar import generar
@@ -105,6 +105,59 @@ class Validar(unittest.TestCase):
             f["horario"][0] = texto
             cfg = formulario.leer_cfg(f, f["cfg"], HOY)
             self.assertEqual(cfg["horario"], [480 if texto == "8:" else 510, 510, 510, 510, 510, 0, 0])
+
+
+class Recordatorios(unittest.TestCase):
+    """HOY es miércoles, 15 de mayo de 2030."""
+    UNO = {"id": "u", "nombre": "Reunión", "hora": "13:00", "antelaciones": [10, 1], "repite": "una",
+           "fecha": "2030-05-20", "dias": [], "activo": True}
+    OTRO = {**UNO, "id": "o", "repite": "dias", "dias": [0, 2], "fecha": None, "activo": False}
+
+    def formulario(self, *lista, **cambios):
+        f = iniciales(agenda={"marcas": False, "recordatorios": list(lista or (self.UNO, self.OTRO))})["formulario"]
+        if cambios:
+            f["agenda"]["recordatorios"][0].update(cambios)
+        return f
+
+    def validar(self, f, previos=()):
+        return formulario.validar(f, f["cfg"], HOY, HOY, previos)["agenda"]
+
+    def test_ida_y_vuelta(self):
+        f = self.formulario()
+        self.assertEqual((f["agenda"]["recordatorios"][0]["fecha"], f["agenda"]["recordatorios"][0]["antelaciones"]),
+                         ("20/5", "10, 1"))
+        self.assertEqual(self.validar(f), {"marcas": False, "recordatorios": [self.UNO, self.OTRO]})
+
+    def test_lo_que_se_escribe(self):
+        r = self.validar(self.formulario(hora="9", fecha="14/5", antelaciones="5;60 0"))["recordatorios"][0]
+        self.assertEqual((r["hora"], r["fecha"], r["antelaciones"]), ("09:00", "2031-05-14", [60, 5, 0]))
+        self.assertEqual(self.validar(self.formulario(antelaciones=""))["recordatorios"][0]["antelaciones"], [0])
+        f = self.formulario()
+        f["agenda"]["recordatorios"].append({"id": "z", "nombre": "", "hora": "", "repite": "una"})
+        self.assertEqual(len(self.validar(f)["recordatorios"]), 2)
+
+    def test_dice_donde_esta_el_error(self):
+        for cambios, campo in (
+            ({"hora": "25"}, "hora-u"), ({"hora": ""}, "hora-u"), ({"nombre": " "}, "nombre-u"),
+            ({"antelaciones": "diez"}, "antelaciones-u"), ({"antelaciones": "-1"}, "antelaciones-u"),
+            ({"antelaciones": "2000"}, "antelaciones-u"), ({"fecha": "31/2"}, "fecha-u"),
+            ({"fecha": "14/5/2030"}, "fecha-u"), ({"repite": "dias"}, "dias-u"),
+        ):
+            with self.assertRaises(formulario.NoValido, msg=cambios) as e:
+                self.validar(self.formulario(**cambios))
+            self.assertEqual((e.exception.pagina, e.exception.campo), ("recordatorios", campo))
+
+    def test_uno_de_ayer_que_ya_estaba_no_impide_guardar(self):
+        ayer = {**self.UNO, "fecha": "2030-05-14"}
+        f = self.formulario(ayer)
+        self.assertEqual(f["agenda"]["recordatorios"][0]["fecha"], "14/5/2030")
+        self.assertEqual(self.validar(f, [ayer])["recordatorios"], [ayer])
+
+    def test_que_hara_cada_uno(self):
+        f = self.formulario(self.UNO, self.OTRO, {**self.UNO, "id": "m"})
+        f["agenda"]["recordatorios"][2]["hora"] = "a medias"
+        self.assertEqual(formulario.proximos_avisos(f["agenda"], datetime(2030, 5, 15, 9)), {
+            "u": "Próximo aviso: 20 de mayo a las 12:50", "o": "Apagado"})
 
 
 class HorasDeHoy(unittest.TestCase):

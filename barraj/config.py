@@ -304,17 +304,19 @@ def escribir_json(ruta: str, datos, intentos: int = 5) -> bool:
     return False
 
 
+def apartar(ruta: str) -> None:
+    """Copia el fichero a `.danado.json`, para que el próximo guardado no borre lo que hubiera dentro."""
+    try:
+        shutil.copy2(ruta, os.path.splitext(ruta)[0] + ".danado.json")
+    except OSError:
+        pass
+
+
 def leer_o_apartar(ruta: str):
-    """
-    Como `leer_json`, pero si el fichero está dañado guarda una copia
-    `.danado.json`, para que el próximo guardado no borre lo que hubiera dentro.
-    """
+    """Como `leer_json`, pero si el fichero está dañado guarda antes una copia."""
     datos = leer_json(ruta)
     if not isinstance(datos, dict) and os.path.exists(ruta):
-        try:
-            shutil.copy2(ruta, os.path.splitext(ruta)[0] + ".danado.json")
-        except OSError:
-            pass
+        apartar(ruta)
     return datos
 
 
@@ -322,35 +324,57 @@ def guardar_preferencias(cfg: dict) -> bool:
     return escribir_json(rutas.preferencias(), dict(cfg, version=4))
 
 
-class VigiaPreferencias:
+class Vigia:
     """
-    Detecta cuándo cambia `preferencias.json` por fuera (a mano o, más
-    adelante, desde otro proceso) comparando fecha y tamaño.
+    Detecta cuándo cambia un fichero por fuera (a mano o desde otro proceso)
+    comparando fecha y tamaño.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, ruta: str) -> None:
+        self.ruta = ruta
         self._marca = self._leer_marca()
 
-    @staticmethod
-    def _leer_marca() -> tuple[int, int] | None:
+    def _leer_marca(self) -> tuple[int, int] | None:
         try:
-            info = os.stat(rutas.preferencias())
+            info = os.stat(self.ruta)
             return info.st_mtime_ns, info.st_size
         except OSError:
             return None
 
-    def cambios(self, actuales: dict) -> dict:
+    def olvidar(self) -> None:
+        """El fichero está sin leer: la próxima vez se mira aunque no haya cambiado."""
+        self._marca = None
+
+    def leer(self) -> dict | None:
         """
-        Claves que han cambiado respecto a `actuales`, ya validadas. Vacío si
-        no hay cambios. Un fichero borrado, dañado o a medio escribir se ignora,
-        y una clave que falte o no valga conserva su valor actual.
+        El contenido si ha cambiado. Un fichero borrado, dañado o a medio escribir
+        se ignora; si otro programa lo tiene cogido, se vuelve a intentar.
         """
         marca = self._leer_marca()
         if marca is None or marca == self._marca:
-            return {}
-        datos = leer_json(rutas.preferencias())
+            return None
+        try:
+            with open(self.ruta, "r", encoding="utf-8") as f:
+                datos = json.load(f)
+        except OSError:
+            return None
+        except ValueError:
+            datos = None
         self._marca = marca
-        if not isinstance(datos, dict):
+        return datos if isinstance(datos, dict) else None
+
+
+class VigiaPreferencias(Vigia):
+    def __init__(self) -> None:
+        super().__init__(rutas.preferencias())
+
+    def cambios(self, actuales: dict) -> dict:
+        """
+        Claves que han cambiado respecto a `actuales`, ya validadas. Vacío si no hay
+        cambios. Una clave que falte o no valga conserva su valor actual.
+        """
+        datos = self.leer()
+        if datos is None:
             return {}
         nuevas = normalizar_config(datos, base=actuales)
         return {k: v for k, v in nuevas.items() if v != actuales[k]}

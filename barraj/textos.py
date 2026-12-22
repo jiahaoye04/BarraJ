@@ -33,6 +33,7 @@ ES = {
     "pestana.barra": "Barra",
     "pestana.monitores": "Monitores",
     "pestana.avisos": "Avisos",
+    "pestana.recordatorios": "Recordatorios",
     "pestana.celebracion": "Celebración",
     "pestana.apariencia": "Apariencia",
     "pestana.gastos": "Mis gastos",
@@ -215,6 +216,50 @@ ES = {
     "avisos.descanso_largo_tras": "Cuando dure más de",
     "avisos.descanso_largo_pista": "En este mensaje también puedes usar {descanso}.",
 
+    # ---------------------------------------------------------- Recordatorios
+    "recordatorios.pista": (
+        "Un aviso que no se va hasta que lo cierras. Sale siempre: con algo a pantalla completa, "
+        "en un descanso, con los avisos en silencio y los días que no trabajas."
+    ),
+    "recordatorios.vacio": "Todavía no hay recordatorios. Pon el primero: una reunión, el médico o sacar la basura.",
+    "recordatorios.nombre": "Nombre",
+    "recordatorios.nombre_ejemplo": "Reunión",
+    "recordatorios.hora": "Hora",
+    "recordatorios.antelaciones": "Minutos de antelación",
+    "recordatorios.min_antes": "min antes",
+    "recordatorios.repite": "Cuándo se repite",
+    "recordatorios.activo": "Activado",
+    "recordatorios.fecha": "Fecha",
+    "recordatorios.dias": "Días de la semana",
+    "repite.una": "Una vez",
+    "repite.diario": "Cada día",
+    "repite.dias": "Algunos días",
+    "recordatorios.anadir": "Añadir recordatorio",
+    "recordatorios.quitar": "Quitar",
+    "recordatorios.antelaciones_pista": (
+        "Puedes poner varias antelaciones separadas por comas; 0 es a su hora. Los de una vez "
+        "se borran solos al día siguiente."
+    ),
+    "recordatorios.en_la_barra": "En la barra",
+    "recordatorios.marcas": "Marcarlos en la barra",
+    "recordatorios.marcas_pista": (
+        "Una marca donde cae cada uno si trabajas sin parar desde ahora. Al pasar el ratón se "
+        "ve cuál es."
+    ),
+    "recordatorio.en": "{nombre} en {tiempo}",
+    "recordatorio.ahora": "{nombre}: ahora",
+    "recordatorio.hace": "{nombre}: empezó hace {tiempo}",
+    "recordatorio.perdidas": "Mientras no estabas: {lista}",
+    "recordatorio.proximo": "Próximo aviso: {dia} a las {hora}",
+    "recordatorio.no_avisara": "Ya no avisará: esa hora ha pasado",
+    "recordatorio.apagado": "Apagado",
+    "recordatorio.marca": "{nombre} a las {hora}",
+    "recordatorio.vale": "Vale",
+    "recordatorio.posponer": "En 5 min",
+    "dia.ayer": "ayer",
+    "dia.hoy": "hoy",
+    "dia.manana": "mañana",
+
     # ------------------------------------------------------------ Celebración
     "celebracion.estilo": "Al completar la jornada",
     "celebracion.emojis": "Lluvia de emojis",
@@ -376,13 +421,18 @@ ES = {
 
     # ------------------------------------------------------------ pie y errores
     "pie.recordar": "Recordar para los próximos días",
-    "pie.recordar_pista": "Si no, los cambios valen solo para hoy. El horario y Mis gastos se guardan siempre.",
+    "pie.recordar_pista": "Si no, los cambios valen solo para hoy. El horario, los recordatorios y Mis gastos se guardan siempre.",
     "pie.guardar": "Guardar",
     "pie.empezar": "Empezar jornada",
     "error.inicio": "Hora de inicio no válida. Usa 9 o 9:30.",
     "error.duracion": "Duración no válida. Usa 8 o 8:30.",
     "error.fecha": "Fecha no válida: «{valor}». Usa 24/12 o 24/12/2026.",
     "error.fecha_repetida": "La fecha {valor} está dos veces.",
+    "error.fecha_pasada": "La fecha {valor} ya ha pasado.",
+    "error.hora": "Hora no válida: «{valor}». Usa 13 o 13:00.",
+    "error.antelaciones": "Antelación no válida: «{valor}». Usa minutos separados por comas, como 10, 1.",
+    "error.dias": "Elige algún día de la semana para «{nombre}».",
+    "error.recordatorio_sin_nombre": "A un recordatorio le falta el nombre.",
     "error.hito": "Hito no válido: «{valor}». Usa 25 para % o 0:30 para tiempos.",
     "error.hito_vacio": "vacío",
     "error.imagen": "No encuentro la imagen de la celebración.",
@@ -423,6 +473,7 @@ ES = {
     "bandeja.cambiar_modo": "Cambiar modo",
     "bandeja.configurar": "Configurar",
     "bandeja.gastos": "Mis gastos",
+    "bandeja.recordatorios": "Recordatorios",
     "bandeja.hoy_trabajo": "Hoy trabajo…",
     "bandeja.otra_duracion": "Otra…",
     "bandeja.dado": "🎲 Otros colores para hoy",

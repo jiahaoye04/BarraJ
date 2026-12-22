@@ -49,6 +49,9 @@ class Bandeja:
                 tx("bandeja.gastos"), self._accion(lambda: app.pedir_configuracion(pagina="gastos")),
             ),
             pystray.MenuItem(
+                tx("bandeja.recordatorios"), self._accion(lambda: app.pedir_configuracion(pagina="recordatorios")),
+            ),
+            pystray.MenuItem(
                 tx("bandeja.hoy_trabajo"), pystray.Menu(self._duraciones),
                 enabled=lambda _item: not app.en_espera,
             ),

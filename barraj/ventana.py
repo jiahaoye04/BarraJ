@@ -5,12 +5,12 @@ import os
 import threading
 from datetime import date
 
-from . import config, rutas, winapi
+from . import config, desarrollo, rutas, winapi
 from .azar import generar
 from .canal import ERRORES, conectar, escribir, leer
 from .formulario import (
-    NoValido, aspecto, calcular_gastos, duracion_de_hoy, leer_cfg, muestras_temas, opciones, validar,
-    visual,
+    NoValido, aspecto, calcular_gastos, duracion_de_hoy, leer_cfg, muestras_temas, opciones,
+    proximos_avisos, validar, visual,
 )
 from .generador import semillas_al_azar, semillas_de
 from .monitores import bajo_cursor, principal
@@ -53,6 +53,9 @@ class Puente:
         self._datos = datos
         self._base = config.normalizar_config(datos["formulario"]["cfg"])
         self._hoy = date.fromisoformat(datos["hoy"])
+        self._calendario = date.fromisoformat(datos["calendario"])
+        self._recordatorios = datos["recordatorios"]        # los que había al abrir
+        self._reloj = desarrollo.reloj()
         self._ultima_visual = visual(self._base, datos["formulario"]["azar"])
         self._oscura: bool | None = None
         self._ventana = None
@@ -176,9 +179,13 @@ class Puente:
     def calcular(self, gastos: dict, horario: list) -> dict:
         return calcular_gastos(gastos, horario, self._datos["gastos_estado"], self._hoy)
 
+    def proximos(self, agenda: dict) -> dict:
+        return proximos_avisos(agenda, self._reloj(), self._recordatorios)
+
     def guardar(self, formulario: dict) -> dict:
         try:
-            resultado = validar(formulario, self._base, self._hoy)
+            resultado = validar(
+                formulario, self._base, self._hoy, self._calendario, self._recordatorios)
         except NoValido as e:
             return {"mensaje": e.mensaje, "pagina": e.pagina, "campo": e.campo}
         resultado.pop("tipo")

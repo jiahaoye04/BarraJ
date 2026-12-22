@@ -5,9 +5,9 @@ y qué devuelve. No abre ventanas, así que se puede probar sin ellas.
 
 import copy
 import os
-from datetime import date
+from datetime import date, datetime, timedelta
 
-from . import config, gastos, horario, temas, tiempo
+from . import config, gastos, horario, recordatorios, temas, tiempo
 from .azar import estilo_del_dia
 from .color import degradado_de
 from .emojis import separar_emojis
@@ -39,16 +39,18 @@ class NoValido(ValueError):
 def datos_iniciales(
     cfg: dict, azar: dict | None, inicio: str, con_windows: bool, monitores: list[Monitor],
     cuentas: gastos.Cuentas, pagina: str, empezar: bool, duracion: int | None, hoy: date,
-    margen: int = 0,
+    margen: int = 0, agenda: dict | None = None, calendario: date | None = None,
 ) -> dict:
     """
     Lo primero que manda la barra a la ventana, listo para JSON. `duracion` es la de la
     jornada en curso (None si no la hay); `hoy`, el día en que empezó, y `margen`, los
-    minutos ya restados a la hora que se propone.
+    minutos ya restados a la hora que se propone. `agenda` son los recordatorios, y
+    `calendario`, el día que es de verdad: con una jornada que cruza la medianoche no es `hoy`.
     """
+    calendario, agenda = calendario or hoy, recordatorios.normalizar(agenda)
     propuesta = horario.duracion_propuesta(cfg, hoy)
     return {
-        "tipo": "datos", "pagina": pagina, "hoy": hoy.isoformat(),
+        "tipo": "datos", "pagina": pagina, "hoy": hoy.isoformat(), "calendario": calendario.isoformat(),
         "empezar": empezar,                 # guardar empieza la jornada (o corrige la de hoy)
         "en_curso": duracion is not None, "margen": margen,
         "formulario": {
@@ -61,8 +63,9 @@ def datos_iniciales(
             ],
             "cfg": cfg, "azar": azar, "con_windows": con_windows, "recordar": False,
             "gastos": gastos_a_formulario(cuentas.datos),
+            "agenda": agenda_a_formulario(agenda, calendario),
         },
-        "gastos_estado": cuentas.estado,
+        "gastos_estado": cuentas.estado, "recordatorios": agenda["recordatorios"],
         "monitores": describir_monitores(monitores, cfg),
     }
 
@@ -89,7 +92,8 @@ def opciones() -> dict:
         "fabrica": {k: v for k, v in config.config_por_defecto().items()
                     if k in ("estilo_trabajo", "estilo_descanso", "color_extra")},
         "periodicidades": gastos.PERIODICIDADES, "sueldos": gastos.TIPOS_SUELDO,
-        "repartos": gastos.REPARTOS,
+        "repartos": gastos.REPARTOS, "repeticiones": recordatorios.REPETICIONES,
+        "antelaciones": _antelaciones(recordatorios.ANTELACIONES_DEF),
     }
 
 
@@ -213,7 +217,7 @@ def leer_cfg(formulario: dict, base: dict, hoy: date) -> dict:
     return cfg
 
 
-def validar(formulario: dict, base: dict, hoy: date) -> dict:
+def validar(formulario: dict, base: dict, hoy: date, calendario: date | None = None, previos=()) -> dict:
     """Lo que se manda a la barra al guardar. NoValido si hay algo mal."""
     inicio = str(formulario.get("inicio", "")).strip()
     try:
@@ -256,15 +260,98 @@ def validar(formulario: dict, base: dict, hoy: date) -> dict:
     datos, errores = leer_gastos(formulario.get("gastos") or {}, cfg["horario"])
     if errores:
         raise NoValido(errores[0]["mensaje"], errores[0]["pagina"], errores[0]["campo"])
+    agenda, errores = leer_agenda(formulario.get("agenda") or {}, calendario or hoy, previos)
+    if errores:
+        raise NoValido(errores[0]["mensaje"], "recordatorios", errores[0]["campo"])
     return {
         "tipo": "aceptar", "inicio": inicio, "duracion": duracion, "cfg": cfg, "azar": formulario.get("azar"),
         "recordar": bool(formulario.get("recordar")),
-        "con_windows": bool(formulario.get("con_windows")), "gastos": datos,
+        "con_windows": bool(formulario.get("con_windows")), "gastos": datos, "agenda": agenda,
     }
 
 
 def visual(cfg: dict, azar: dict | None) -> dict:
     return {**{k: copy.deepcopy(cfg[k]) for k in CLAVES_VISUALES}, "azar": azar}
+
+
+# ------------------------------------------------------------- recordatorios
+SIN_ATRASO = timedelta(0)           # una fecha sin año es siempre la próxima
+
+
+def _antelaciones(minutos: list[int]) -> str:
+    return ", ".join(map(str, minutos))
+
+
+def agenda_a_formulario(agenda: dict, hoy: date) -> dict:
+    """Horas, fechas y antelaciones como texto: es lo que se escribe en la página."""
+    return {"marcas": agenda["marcas"], "recordatorios": [{
+        **r, "antelaciones": _antelaciones(r["antelaciones"]), "dias": list(r["dias"]),
+        "fecha": horario.formatear_fecha(date.fromisoformat(r["fecha"] or hoy.isoformat()), hoy, SIN_ATRASO),
+    } for r in agenda["recordatorios"]]}
+
+
+def leer_antelaciones(texto: str) -> list[int]:
+    """Minutos de «10, 1». Vacío es a su hora. ValueError si no vale."""
+    minutos = [int(p) for p in texto.replace(";", ",").replace(",", " ").split()]
+    if any(not 0 <= m <= recordatorios.ANTELACION_MAX for m in minutos):
+        raise ValueError("fuera de rango")
+    return minutos or [0]
+
+
+def _leer_recordatorio(fila: dict, hoy: date, previos) -> dict:
+    """Un recordatorio de la página. NoValido si algo está mal."""
+    ident = str(fila.get("id"))
+
+    def leer(clave: str, funcion, error):
+        texto = str(fila.get(clave, "")).strip()
+        try:
+            return funcion(texto)
+        except ValueError:
+            valor = texto or tx("error.hito_vacio")
+            raise NoValido(error(valor), "recordatorios", f"{clave}-{ident}") from None
+
+    nombre = str(fila.get("nombre", "")).strip()
+    if not nombre:
+        raise NoValido(tx("error.recordatorio_sin_nombre"), "recordatorios", f"nombre-{ident}")
+    leido = {
+        "id": ident, "nombre": nombre, "activo": bool(fila.get("activo")), "repite": fila.get("repite"),
+        "hora": leer("hora", recordatorios.leer_hora, lambda v: tx("error.hora", valor=v)),
+        "antelaciones": leer(
+            "antelaciones", leer_antelaciones, lambda v: tx("error.antelaciones", valor=v)),
+        "dias": fila.get("dias") or [],
+    }
+    if leido["repite"] == "una":
+        fecha = leer(
+            "fecha", lambda t: horario.leer_fecha(t, hoy, SIN_ATRASO), lambda v: tx("error.fecha", valor=v))
+        # Uno de ayer que sigue pospuesto no impide guardar lo demás
+        if fecha < hoy and not any(p["id"] == ident and p["fecha"] == fecha.isoformat() for p in previos):
+            raise NoValido(tx("error.fecha_pasada", valor=fila["fecha"]), "recordatorios", f"fecha-{ident}")
+        leido["fecha"] = fecha.isoformat()
+    if leido["repite"] == "dias" and not leido["dias"]:
+        raise NoValido(tx("error.dias", nombre=nombre), "recordatorios", f"dias-{ident}")
+    return leido
+
+
+def leer_agenda(formulario: dict, hoy: date, previos=()) -> tuple[dict, list[dict]]:
+    """(los recordatorios que se entienden, errores). `previos` son los que ya estaban."""
+    leidos, errores = [], []
+    for fila in formulario.get("recordatorios") or []:
+        if not str(fila.get("nombre", "")).strip() and not str(fila.get("hora", "")).strip():
+            continue                        # filas vacías: se ignoran
+        try:
+            leidos.append(_leer_recordatorio(fila, hoy, previos))
+        except NoValido as e:
+            errores.append({"mensaje": e.mensaje, "campo": e.campo})
+    return recordatorios.normalizar({"marcas": formulario.get("marcas"), "recordatorios": leidos}), errores
+
+
+def proximos_avisos(formulario: dict, ahora: datetime, previos=()) -> dict[str, str]:
+    """Qué hará cada recordatorio con lo que hay escrito. Los que están a medias, nada."""
+    agenda, _ = leer_agenda(formulario, ahora.date(), previos)
+    return {
+        r["id"]: recordatorios.texto_proximo(r, ahora) if r["activo"] else tx("recordatorio.apagado")
+        for r in agenda["recordatorios"]
+    }
 
 
 # ---------------------------------------------------------------- Mis gastos

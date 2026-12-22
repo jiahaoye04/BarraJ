@@ -452,6 +452,62 @@ function paginaAvisos() {
   ];
 }
 
+/* ---------------------------------------------------------- Recordatorios */
+let proximos = {}, turnoProximos = 0;
+async function verProximos() {
+  const mio = ++turnoProximos, r = await api().proximos(F.agenda);
+  if (mio === turnoProximos) { proximos = r; refrescar(); }
+}
+
+function diasSueltos(r) {
+  const grupoDias = h("div", { className: "segmentos", role: "group", "aria-label": t("recordatorios.dias"), "data-campo": "dias-" + r.id, tabIndex: -1 },
+    F.horario.map((_, d) => {
+      const b = h("button", { onclick: () => { r.dias = r.dias.includes(d) ? r.dias.filter((x) => x !== d) : [...r.dias, d].sort(); cambio(); } }, t("dia." + d));
+      alRefrescar(() => b.setAttribute("aria-pressed", r.dias.includes(d)));
+      return b;
+    }));
+  return mostrarSi(grupoDias, () => r.repite === "dias");
+}
+
+function paginaRecordatorios() {
+  const A = F.agenda, caja = h("div"), repintar = zona();
+  const pintar = () => repintar(() => {
+    caja.replaceChildren(...(A.recordatorios.length ? A.recordatorios.map((r, i) => h("div", { className: "partida" },
+      h("div", { className: "linea" },
+        interruptor(r, "activo", t("recordatorios.activo")),
+        texto(r, "nombre", { className: "nombre", placeholder: t("recordatorios.nombre_ejemplo"), maxLength: 60, "data-campo": "nombre-" + r.id, "aria-label": t("recordatorios.nombre") }),
+        texto(r, "hora", { className: "corto", placeholder: "13:00", "data-campo": "hora-" + r.id, "aria-label": t("recordatorios.hora") }),
+        texto(r, "antelaciones", { className: "corto", placeholder: "0", "data-campo": "antelaciones-" + r.id, "aria-label": t("recordatorios.antelaciones"), title: t("recordatorios.antelaciones") }),
+        t("recordatorios.min_antes"),
+        quitar(() => { A.recordatorios.splice(i, 1); pintar(); cambio(); }, t("recordatorios.quitar"))),
+      h("div", { className: "linea cuando" },
+        desplegable(r, "repite", pares(O.repeticiones, "repite."), t("recordatorios.repite")),
+        mostrarSi(texto(r, "fecha", { className: "corto", placeholder: "24/12", "data-campo": "fecha-" + r.id, "aria-label": t("recordatorios.fecha") }), () => r.repite === "una"),
+        diasSueltos(r), h("span", { className: "pista" }, dato(() => proximos[r.id]))))) : [h("div", { className: "vacio" }, t("recordatorios.vacio"))]));
+  });
+  pintar();
+  let antes = JSON.stringify(A), espera = 0;
+  alRefrescar(() => {
+    const ahora = JSON.stringify(A);
+    if (ahora !== antes) { antes = ahora; clearTimeout(espera); espera = setTimeout(verProximos, 150); }
+  });
+  verProximos();
+  return [
+    h("div", { className: "pista", style: { "margin-bottom": "12px" } }, t("recordatorios.pista")),
+    tarjeta(caja, bloque(boton(t("recordatorios.anadir"), () => {
+      const [, mes, dia] = D.calendario.split("-").map(Number);
+      A.recordatorios.push({
+        id: crypto.getRandomValues(new Uint32Array(2)).join(""), nombre: "", hora: "", antelaciones: O.antelaciones,
+        repite: "una", fecha: `${dia}/${mes}`, dias: [], activo: true,
+      });
+      pintar(); cambio();
+      caja.lastChild.querySelector("input").focus();
+    }))),
+    nota(t("recordatorios.antelaciones_pista")),
+    ...seccion(t("recordatorios.en_la_barra"), tarjeta(activo(A, "marcas", t("recordatorios.marcas"), t("recordatorios.marcas_pista")))),
+  ];
+}
+
 /* ------------------------------------------------------------ Celebración */
 function paginaCelebracion() {
   const ruta = texto(C, "imagen_ruta", { className: "largo", "data-campo": "imagen", "aria-label": t("celebracion.imagen") });
@@ -603,7 +659,8 @@ function paginaGastos() {
 /* ------------------------------------------------------- navegación y pie */
 const PAGINAS = {
   general: [0xE823, paginaGeneral], barra: [0xE75F, paginaBarra], monitores: [0xE7F4, paginaMonitores],
-  avisos: [0xEA8F, paginaAvisos], celebracion: [0xE76E, paginaCelebracion], apariencia: [0xE790, paginaApariencia],
+  avisos: [0xEA8F, paginaAvisos], recordatorios: [0xE787, paginaRecordatorios], celebracion: [0xE76E, paginaCelebracion],
+  apariencia: [0xE790, paginaApariencia],
   gastos: [0xE8C7, paginaGastos],
 };
 let actual = "";

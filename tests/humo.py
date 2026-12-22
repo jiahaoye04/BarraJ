@@ -13,6 +13,7 @@ import ctypes
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -36,6 +37,21 @@ ESTADO = {
     "config": {**PREFERENCIAS, "duracion_min": 480},
 }
 
+# Diario a las 12:10, con aviso 10 min antes: sale nada más arrancar
+RECORDATORIOS = {"recordatorios": [
+    {"id": "r", "nombre": "Reunión", "hora": "12:10", "antelaciones": [10], "repite": "diario"},
+]}
+RECORDATORIOS_ESTADO = {"mirado": "2026-03-11T11:59:00", "citas": {}}
+
+# Otra app a pantalla completa, con el foco en un campo de texto
+OTRA_APP = """
+import tkinter as tk
+v = tk.Tk(); v.title("Otra app"); v.configure(bg="#204060"); v.attributes("-fullscreen", True)
+e = tk.Entry(v, font=("Segoe UI", 20)); e.pack(pady=200); e.insert(0, "escribiendo")
+v.after(300, lambda: (v.lift(), v.focus_force(), e.focus_force()))
+v.after(120000, v.destroy); v.mainloop()
+"""
+
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 user32.SendMessageW.restype = ctypes.c_ssize_t
 user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
@@ -48,6 +64,8 @@ gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
 gdi32.CreateCompatibleDC.restype = wintypes.HDC
 gdi32.CreateDIBSection.restype = wintypes.HBITMAP
 gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+user32.GetForegroundWindow.restype = wintypes.HWND
+user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 WM_CLOSE = 0x0010
 WM_GETICON = 0x007F
 
@@ -229,6 +247,77 @@ def la_ventana_se_abre(orden: list[str], capturas: str) -> None:
             raise Fallo(f"BarraJ ha acabado con el código {codigo}")
 
 
+class OtraApp:
+    """Una ventana a pantalla completa y con el foco. `nombre` es el del ejecutable."""
+
+    def __init__(self, nombre: str = "python.exe") -> None:
+        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        ejecutable = os.path.join(self._tmp.name, nombre)
+        shutil.copy(getattr(sys, "_base_executable", sys.executable), ejecutable)
+        self.proceso = subprocess.Popen(
+            [ejecutable, "-c", OTRA_APP],
+            env={**os.environ, "PYTHONHOME": sys.base_prefix,
+                 "PATH": sys.base_prefix + os.pathsep + os.environ["PATH"]},
+        )
+
+    def __enter__(self) -> "OtraApp":
+        self.hwnd = esperar(
+            lambda: next((v["hwnd"] for v in ventanas() if v["titulo"] == "Otra app"
+                          and user32.GetForegroundWindow() == v["hwnd"]), None),
+            30, "la otra app, con el foco", self.proceso)
+        time.sleep(1)
+        return self
+
+    def __exit__(self, *_error) -> None:
+        self.proceso.kill()
+        self.proceso.wait(10)
+        self._tmp.cleanup()
+
+    def tiene_el_foco(self) -> bool:
+        return user32.GetForegroundWindow() == self.hwnd
+
+
+def el_recordatorio_avisa(orden: list[str], capturas: str) -> None:
+    """Sale encima de una app a pantalla completa, no le quita el foco y se cierra con un clic."""
+    ficheros = {"preferencias.json": PREFERENCIAS, "estado.json": ESTADO, "recordatorios.json": RECORDATORIOS,
+                "recordatorios_estado.json": RECORDATORIOS_ESTADO}
+    with OtraApp() as otra, Barra(orden, ficheros) as b:
+        def aviso():
+            for v in ventanas():
+                izq, arriba, der, abajo = v["rect"]
+                if v["clase"].startswith("TkTopLevel") and 60 < abajo - arriba < 200 and der - izq < 600:
+                    return v
+            return None
+
+        v = esperar(aviso, 40, "el recordatorio", b.proceso)
+        time.sleep(2)
+        capturar(capturas, "recordatorio-escritorio")
+        capturar(capturas, "recordatorio", v["rect"])
+        if not otra.tiene_el_foco():
+            raise Fallo("el recordatorio ha robado el foco")
+        if not user32.GetWindowLongW(v["hwnd"], -20) & 0x08000000:
+            raise Fallo("al recordatorio le falta WS_EX_NOACTIVATE")
+        izq, arriba, der, abajo = v["rect"]
+        with ImageGrab.grab(all_screens=True) as pantalla:
+            if pantalla.convert("RGB").getpixel((5, abajo + 11)) != (255, 0, 0):
+                raise Fallo("la barra no se ve por encima de una app a pantalla completa")
+        if not os.environ.get("GITHUB_ACTIONS"):
+            print("  sin probar el clic: aquí el ratón es de alguien")
+            return
+        user32.SetCursorPos(izq + (der - izq) // 4, abajo - 28)
+        time.sleep(.5)
+        user32.mouse_event(0x0002, 0, 0, 0, 0)
+        time.sleep(.1)
+        user32.mouse_event(0x0004, 0, 0, 0, 0)
+        esperar(lambda: aviso() is None, 5, "que se cierre con Vale", b.proceso)
+        if not otra.tiene_el_foco():
+            raise Fallo("pulsar el botón ha quitado el foco a la otra app")
+        if b.leer("recordatorios_estado.json")["citas"].get("r|2026-03-11T12:10", {}).get("avisada") != 10:
+            raise Fallo("no se ha guardado que ya está avisado")
+        if "Traceback" in b.salida():
+            raise Fallo("BarraJ ha fallado")
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     capturas = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "capturas")
@@ -237,7 +326,7 @@ def main() -> None:
         sys.executable, os.path.join(RAIZ, "BarraJ.pyw")]
     user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     fallos = 0
-    for prueba in (la_barra_se_ve, la_ventana_se_abre):
+    for prueba in (la_barra_se_ve, la_ventana_se_abre, el_recordatorio_avisa):
         try:
             prueba(orden, capturas)
             print(f"✔ {prueba.__name__}")
