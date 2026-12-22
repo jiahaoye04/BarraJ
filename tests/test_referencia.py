@@ -41,7 +41,7 @@ NUEVAS = (
     "empezar_sola",                                                             # 3.0
     "origen_color", "favoritos", "tema_propio", "burbuja_color", "burbuja_fondo",     # 3.1
     "monitor_modo", "monitor_fijo", "monitores_cadena",                         # 3.2
-    "horario", "excepciones", "aviso_horario", "margen_min",                    # 4.1
+    "horario", "excepciones", "aviso_horario", "margen_min", "escritorio_remoto",    # 4.1
 )
 
 

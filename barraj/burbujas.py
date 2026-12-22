@@ -12,7 +12,7 @@ from .animacion import duracion_aviso, escala_pop
 from .recordatorios import esquivar
 from .texto_color import pintar_texto, tiene_emojis
 from .ventanas import VentanaFlotante, medir_texto, puntos_redondeados
-from .winapi import area_monitor, dpi_ventana, forzar_topmost, pantalla_ocupada, posicion_cursor
+from .winapi import area_monitor, dpi_ventana, forzar_topmost, posicion_cursor
 from .zigzag import ZIGZAG_MUESTREO_S, DetectorZigzag
 
 if TYPE_CHECKING:
@@ -274,7 +274,7 @@ class GestorBurbujas:
         try:
             if self.actual is None and self.cola:
                 texto, segundos, respetar = self.cola[0]
-                ocupado = respetar and self.app.cfg["no_molestar"] and pantalla_ocupada()
+                ocupado = respetar and self.app.cfg["no_molestar"] and self.app.pantalla_ocupada()
                 if not ocupado:
                     self.cola.pop(0)
                     self.actual = self._mostrar(texto, segundos)

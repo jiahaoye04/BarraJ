@@ -446,6 +446,7 @@ function paginaAvisos() {
     nota(t("avisos.cerrar_pista"))),
     ...seccion(t("avisos.comportamiento"), tarjeta(
       activo(C, "no_molestar", t("avisos.no_molestar"), t("avisos.no_molestar_pista")),
+      activo(C, "escritorio_remoto", t("avisos.escritorio_remoto"), t("avisos.escritorio_remoto_pista")),
       activo(C, "descanso_largo", t("avisos.descanso_largo")),
       mostrarSi(sub(t("avisos.descanso_largo_tras"), null, numero(C, "descanso_largo_min", 1, 480, t("avisos.descanso_largo_tras"), t("comun.min"))), () => C.descanso_largo),
       mostrarSi(bloque(texto(C, "descanso_largo_msg", { className: "largo", "aria-label": t("avisos.col_mensaje") }), nota(t("avisos.descanso_largo_pista"))), () => C.descanso_largo))),

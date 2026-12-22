@@ -212,6 +212,10 @@ ES = {
     "avisos.comportamiento": "Comportamiento",
     "avisos.no_molestar": "No molestar",
     "avisos.no_molestar_pista": "Aplaza los avisos y la celebración si hay algo a pantalla completa.",
+    "avisos.escritorio_remoto": "El escritorio remoto es trabajo normal",
+    "avisos.escritorio_remoto_pista": (
+        "Con una conexión a pantalla completa, los avisos salen y los descansos se detectan como siempre."
+    ),
     "avisos.descanso_largo": "Avisar de un descanso largo",
     "avisos.descanso_largo_tras": "Cuando dure más de",
     "avisos.descanso_largo_pista": "En este mensaje también puedes usar {descanso}.",

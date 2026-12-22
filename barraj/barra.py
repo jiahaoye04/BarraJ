@@ -999,7 +999,7 @@ class BarraJ:
             self._guardar_estado()
             self._actualizar_icono()
         if self._celebracion_pendiente and not self._dialogo_abierto:
-            if self.cfg["no_molestar"] and winapi.pantalla_ocupada():
+            if self.cfg["no_molestar"] and self.pantalla_ocupada():
                 return
             self._celebracion_pendiente = False
             self._celebrar()
@@ -1027,7 +1027,7 @@ class BarraJ:
         # En una llamada o viendo algo a pantalla completa no se toca el ratón,
         # pero no es un descanso. Al acabar, la cuenta empieza desde ese momento.
         if inactivo >= INACTIVO_MIRAR_S and self.cfg["inactividad"] and (
-            winapi.pantalla_completa() or winapi.micro_o_camara_en_uso()
+            winapi.pantalla_completa(self.cfg["escritorio_remoto"]) or winapi.micro_o_camara_en_uso()
         ):
             self._ocupado_hasta = ahora
         if self._ocupado_hasta is not None:
@@ -1057,6 +1057,10 @@ class BarraJ:
         self._actualizar_menu()
         self._avisar(tx("aviso.descanso_deshecho"),
                      respetar=False)
+
+    def pantalla_ocupada(self) -> bool:
+        """Para No molestar. El escritorio remoto, si así se ha elegido, es trabajo normal."""
+        return winapi.pantalla_ocupada(self.cfg["escritorio_remoto"])
 
     # ------------------------------------------------------------------ avisos
     def _avisar(self, texto: str, respetar: bool = True) -> None:

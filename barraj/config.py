@@ -102,6 +102,7 @@ def config_por_defecto() -> dict:
         "avisos": True,
         "hitos": [dict(h) for h in HITOS_DEF],
         "no_molestar": True,
+        "escritorio_remoto": True,          # a pantalla completa, cuenta como trabajo normal
         "descanso_largo": False,
         "descanso_largo_min": 20,
         "descanso_largo_msg": tx("fabrica.descanso_largo"),
@@ -260,6 +261,7 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     c["avisos"] = bool(d.get("avisos", base["avisos"]))
     c["hitos"] = _hitos(d.get("hitos"), base["hitos"])
     c["no_molestar"] = bool(d.get("no_molestar", base["no_molestar"]))
+    c["escritorio_remoto"] = bool(d.get("escritorio_remoto", base["escritorio_remoto"]))
     c["descanso_largo"] = bool(d.get("descanso_largo", base["descanso_largo"]))
     c["descanso_largo_min"] = entero(
         d.get("descanso_largo_min"), 1, 480, base["descanso_largo_min"]

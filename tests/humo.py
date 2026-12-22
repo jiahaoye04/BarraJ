@@ -318,6 +318,31 @@ def el_recordatorio_avisa(orden: list[str], capturas: str) -> None:
             raise Fallo("BarraJ ha fallado")
 
 
+def el_escritorio_remoto_es_trabajo(_orden: list[str], capturas: str) -> None:
+    """El cliente de verdad se reconoce, y a pantalla completa no cuenta. Sin servidor, con un doble."""
+    sys.path.insert(0, RAIZ)
+    from barraj import winapi
+
+    cliente = subprocess.Popen(["mstsc.exe"])
+    try:
+        ventana = esperar(lambda: next((v for v in ventanas() if v["pid"] == cliente.pid), None),
+                          30, "la ventana de mstsc.exe", cliente)
+        user32.SetForegroundWindow(wintypes.HWND(ventana["hwnd"]))
+        time.sleep(1)
+        capturar(capturas, "mstsc")
+        if winapi.proceso_en_primer_plano() != "mstsc.exe":
+            raise Fallo(f"mstsc.exe no se reconoce: {winapi.proceso_en_primer_plano()!r}")
+    finally:
+        cliente.kill()
+    for nombre, esperado in (("python.exe", True), ("mstsc.exe", False)):
+        with OtraApp(nombre):
+            leido = (winapi.proceso_en_primer_plano(), winapi._estado_notificaciones(),
+                     winapi.pantalla_ocupada(True), winapi.pantalla_completa(True), winapi.pantalla_ocupada(False))
+            print("  a pantalla completa:", leido)
+            if leido[0] != nombre or leido[2:] != (esperado, esperado, True):
+                raise Fallo(f"{nombre} a pantalla completa: {leido}")
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     capturas = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "capturas")
@@ -326,7 +351,7 @@ def main() -> None:
         sys.executable, os.path.join(RAIZ, "BarraJ.pyw")]
     user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     fallos = 0
-    for prueba in (la_barra_se_ve, la_ventana_se_abre, el_recordatorio_avisa):
+    for prueba in (la_barra_se_ve, la_ventana_se_abre, el_recordatorio_avisa, el_escritorio_remoto_es_trabajo):
         try:
             prueba(orden, capturas)
             print(f"✔ {prueba.__name__}")
