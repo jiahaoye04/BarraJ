@@ -232,6 +232,17 @@ def activar_dpi_por_monitor() -> str:
     return MODO_DPI
 
 
+def poner_identidad(identidad: str) -> None:
+    """
+    Botón propio en la barra de tareas: sin esto, Windows agrupa la ventana con
+    las de Python. Tiene que ir antes de crear ninguna.
+    """
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(ctypes.c_wchar_p(identidad))
+    except (AttributeError, OSError):
+        pass
+
+
 def dpi_ventana(hwnd: int) -> int:
     try:
         return int(user32.GetDpiForWindow(hwnd)) or 96

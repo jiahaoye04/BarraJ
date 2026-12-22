@@ -1,5 +1,7 @@
 [🇪🇸 Español](README.md) · 🇬🇧 English
 
+<img src="docs/img/logo.png" width="128" alt="BarraJ logo: a sunset over the water">
+
 # BarraJ
 
 ![Version](https://img.shields.io/badge/version-4.0.0-2f81f7)

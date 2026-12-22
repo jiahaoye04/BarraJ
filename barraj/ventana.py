@@ -5,7 +5,7 @@ import os
 import threading
 from datetime import date
 
-from . import config, winapi
+from . import config, rutas, winapi
 from .azar import generar
 from .canal import ERRORES, conectar, escribir, leer
 from .formulario import (
@@ -88,6 +88,16 @@ class Puente:
             self._oscura = oscura
             winapi.barra_titulo_oscura(self._hwnd, oscura)
 
+    def _poner_icono(self) -> None:
+        """El logo en la ventana. El `icon=` de pywebview no está pensado para Windows."""
+        try:
+            from System import Action
+            from System.Drawing import Icon
+            forma = self._ventana.native
+            forma.Invoke(Action(lambda: setattr(forma, "Icon", Icon(rutas.icono()))))
+        except Exception:
+            pass                            # se queda el del ejecutable: no es para no abrirla
+
     def _colocar(self) -> None:
         """Centrada en la pantalla del cursor y con el tamaño de su escala."""
         monitores = winapi.monitores() or [winapi.monitor_de_reserva()]
@@ -104,6 +114,7 @@ class Puente:
         """La página ya se ha pintado: se enseña la ventana, sin destello en blanco."""
         self._hwnd = self._ventana.native.Handle.ToInt64()
         self._titulo(tema_efectivo_app(self._base))
+        self._poner_icono()
         self._colocar()
         self._ventana.show()
         self._colocar()                     # al enseñarla puede cambiar de escala

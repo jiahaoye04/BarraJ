@@ -1,6 +1,6 @@
 """
-Rehace barraj/recursos/barraj.ico a partir de logo_32.png y logo_16.png. Solo hace falta si
-cambia el dibujo: el .ico va en el repositorio.
+Rehace barraj/recursos/barraj.ico y docs/img/logo.png, el del README, a partir de logo_32.png
+y logo_16.png. Solo hace falta si cambia el dibujo: los dos van en el repositorio.
 
     python empaquetado/icono.py
 
@@ -12,9 +12,8 @@ import os
 
 from PIL import Image
 
-RECURSOS = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "barraj", "recursos"
-)
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RECURSOS = os.path.join(RAIZ, "barraj", "recursos")
 
 
 def main() -> None:
@@ -25,6 +24,7 @@ def main() -> None:
         os.path.join(RECURSOS, "barraj.ico"), format="ICO", sizes=[(n, n) for n in sorted(logo)],
         append_images=[logo[n] for n in (16, 32, 64)],
     )
+    logo[256].save(os.path.join(RAIZ, "docs", "img", "logo.png"), optimize=True)
 
 
 if __name__ == "__main__":

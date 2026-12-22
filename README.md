@@ -1,5 +1,7 @@
 🇪🇸 Español · [🇬🇧 English](README.en.md)
 
+<img src="docs/img/logo.png" width="128" alt="Logo de BarraJ: un atardecer sobre el agua">
+
 # BarraJ
 
 ![Versión](https://img.shields.io/badge/versi%C3%B3n-4.0.0-2f81f7)

@@ -5,6 +5,10 @@ import sys
 
 
 def main() -> None:
+    from .version import IDENTIDAD, NOMBRE_APP
+    from .winapi import poner_identidad
+    poner_identidad(IDENTIDAD)          # antes de crear ninguna ventana, en los dos procesos
+
     if "--ventana" in sys.argv[1:]:     # la de ajustes: otro proceso, junto a la barra
         from . import ventana
         ventana.main()
@@ -12,7 +16,6 @@ def main() -> None:
 
     from . import desarrollo, inicio_windows, migracion, winapi
     from .textos import tx
-    from .version import NOMBRE_APP
 
     con_windows = inicio_windows.ARGUMENTO in sys.argv[1:]
     llamada = winapi.Llamada()

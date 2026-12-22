@@ -8,7 +8,9 @@ arranca, guarda capturas y la cierra. No toca los datos ni la BarraJ de nadie.
 No es de `unittest`: tarda y necesita un escritorio. La lanza el workflow «Pruebas».
 """
 
+import base64
 import ctypes
+import io
 import json
 import os
 import subprocess
@@ -37,7 +39,17 @@ ESTADO = {
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 user32.SendMessageW.restype = ctypes.c_ssize_t
 user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.GetDC.restype = wintypes.HDC
+user32.DrawIconEx.argtypes = [
+    wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.HICON, ctypes.c_int, ctypes.c_int,
+    wintypes.UINT, wintypes.HBRUSH, wintypes.UINT,
+]
+gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+gdi32.CreateCompatibleDC.restype = wintypes.HDC
+gdi32.CreateDIBSection.restype = wintypes.HBITMAP
+gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
 WM_CLOSE = 0x0010
+WM_GETICON = 0x007F
 
 
 class Fallo(Exception):
@@ -119,6 +131,53 @@ class Barra:
         self._tmp.cleanup()
 
 
+def icono_de(hwnd: int, grande: bool) -> Image.Image:
+    """El icono que la ventana le da a Windows, tal como se pinta sobre negro."""
+    lado = 32 if grande else 16
+    icono = user32.SendMessageW(hwnd, WM_GETICON, int(grande), 0)
+    if not icono:
+        raise Fallo("la ventana no tiene icono")
+    cabecera = (ctypes.c_uint32 * 10)(40, lado, 2 ** 32 - lado, 1 | 32 << 16)     # 32 bits, de arriba abajo
+    puntero = ctypes.c_void_p()
+    dc = gdi32.CreateCompatibleDC(None)
+    gdi32.SelectObject(dc, gdi32.CreateDIBSection(
+        wintypes.HDC(dc), cabecera, 0, ctypes.byref(puntero), None, 0))
+    user32.DrawIconEx(dc, 0, 0, icono, lado, lado, 0, None, 3)
+    gdi32.GdiFlush()
+    datos = ctypes.string_at(puntero, lado * lado * 4)
+    return Image.frombytes("RGB", (lado, lado), datos, "raw", "BGRX")
+
+
+def comprobar_logo(hwnd: int, capturas: str) -> None:
+    """Píxel a píxel: ni el icono de Python ni una versión suavizada."""
+    for grande, nombre in ((True, "logo_32.png"), (False, "logo_16.png")):
+        img = icono_de(hwnd, grande)
+        img.save(os.path.join(capturas, f"icono-{img.width}.png"))
+        with Image.open(os.path.join(RAIZ, "barraj", "recursos", nombre)) as logo:
+            esperado = Image.new("RGB", logo.size)
+            esperado.paste(logo.convert("RGBA"), mask=logo.convert("RGBA").getchannel("A"))
+        distintos = sum(max(abs(x - y) for x, y in zip(a, b)) > 2
+                        for a, b in zip(pixeles(img), pixeles(esperado)))
+        if distintos:
+            raise Fallo(f"el icono de {img.width} px no es el logo: {distintos} píxeles distintos")
+
+
+def pixeles(img: Image.Image) -> list[tuple]:
+    return [img.getpixel((x, y)) for y in range(img.height) for x in range(img.width)]
+
+
+def volcar(carpeta: str) -> None:
+    """Las capturas, en pequeño, en el registro: se ven sin descargar el artefacto."""
+    print("::group::Capturas en base64")
+    for nombre in sorted(os.listdir(carpeta)):
+        if nombre.endswith(".png"):
+            with Image.open(os.path.join(carpeta, nombre)) as img:
+                memoria = io.BytesIO()
+                img.convert("RGB").save(memoria, "JPEG", quality=70)
+            print(f"captura {nombre} {base64.b64encode(memoria.getvalue()).decode()}")
+    print("::endgroup::")
+
+
 def capturar(carpeta: str, nombre: str, rect=None) -> Image.Image:
     img = ImageGrab.grab(all_screens=True) if rect is None else ImageGrab.grab(rect, all_screens=True)
     img.save(os.path.join(carpeta, nombre + ".png"))
@@ -156,6 +215,7 @@ def la_ventana_se_abre(orden: list[str], capturas: str) -> None:
         )
         time.sleep(4)
         capturar(capturas, "ajustes-escritorio")
+        comprobar_logo(ventana["hwnd"], capturas)
         user32.PostMessageW(wintypes.HWND(ventana["hwnd"]), WM_CLOSE, 0, 0)
         try:                                # sin jornada, cancelar cierra BarraJ
             codigo = b.proceso.wait(30)
@@ -181,6 +241,8 @@ def main() -> None:
             fallos += 1
             capturar(capturas, f"fallo-{prueba.__name__}")
             print(f"✘ {prueba.__name__}: {type(error).__name__}: {error}")
+    if os.environ.get("GITHUB_ACTIONS"):
+        volcar(capturas)
     sys.exit(1 if fallos else 0)
 
 

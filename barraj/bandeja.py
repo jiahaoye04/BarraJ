@@ -6,11 +6,23 @@ from typing import TYPE_CHECKING
 import pystray
 from PIL import Image, ImageDraw
 
+from . import rutas
 from .textos import tx
 from .version import NOMBRE_APP, VERSION
 
 if TYPE_CHECKING:
     from .barra import BarraJ
+
+
+class _Logo:
+    """
+    El .ico tal cual. pystray guarda la imagen como .ico para dársela a Windows, y
+    Pillow reharía cada tamaño suavizándolo.
+    """
+
+    def save(self, fichero, format=None) -> None:
+        with open(rutas.icono(), "rb") as f:
+            fichero.write(f.read())
 
 
 class Bandeja:
@@ -67,7 +79,9 @@ class Bandeja:
             self.app.root.after(0, funcion)
         return manejador
 
-    def _imagen(self) -> Image.Image:
+    def _imagen(self) -> Image.Image | _Logo:
+        if self.app.en_espera:              # sin jornada no hay modo que enseñar
+            return _Logo()
         cfg = self.app.cfg
         img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)

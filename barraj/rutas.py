@@ -3,6 +3,7 @@
 import os
 
 NOMBRE_CARPETA = "BarraJ"
+RECURSOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "recursos")
 
 _carpeta: str | None = None
 
@@ -19,6 +20,11 @@ def usar_carpeta(ruta: str | None) -> None:
     """Cambia la carpeta de datos de este proceso (None = la de siempre)."""
     global _carpeta
     _carpeta = ruta
+
+
+def icono() -> str:
+    """El logo, en los tamaños que pide Windows: 16, 32, 64 y 256 px."""
+    return os.path.join(RECURSOS, "barraj.ico")
 
 
 def estado() -> str:
