@@ -118,7 +118,7 @@ class Desde40(ConCarpeta):
     def test_no_se_pierde_nada_mas(self):
         antes, p = self.leer_original("preferencias.json"), migracion.cargar_preferencias()
         for clave, valor in antes.items():
-            if clave not in ("version", "duracion_min", "curva"):
+            if clave not in ("version", "duracion_min", "curva", "favoritos"):
                 self.assertEqual(p[clave], valor, clave)
         self.assertIsNone(p["curva"])                   # era la automática de 8:00
         cuentas = gastos.cargar(p["horario"])
@@ -154,6 +154,34 @@ class Desde40(ConCarpeta):
         self.assertEqual(jornada.trabajado(datetime(2026, 3, 13, 12, 30)), 220 * 60)
         self.assertTrue(estado.guardar(jornada, dia))
         self.assertEqual(estado.cargar(p, VIERNES), (jornada, dia))
+
+    def test_los_favoritos_se_convierten_todos(self):
+        self.assertEqual(
+            migracion.cargar_preferencias()["favoritos"],
+            [{"esquema": "acento", "tono": 205, "giro": 150, "croma": 0.16}],
+        )
+        viejos = [
+            {"esquema": e, "tono": 15 * i, "n": n, "luz": 0.5, "croma": 0.11 + 0.01 * (i % 8)}
+            for i, (e, n) in enumerate(
+                (("analogos", 2), ("analogos", 3), ("analogos", 4), ("triadico", 2), ("triadico", 3),
+                 ("dividido", 3), ("dividido", 4)) * 3 + (("analogos", 2),) * 3)
+        ]
+        self.assertEqual(len(viejos), config.FAVORITOS_MAX)
+        shutil.copytree(REFERENCIA, self.carpeta, dirs_exist_ok=True)
+        self.cambiar("preferencias.json", favoritos=viejos)
+        nuevos = migracion.cargar_preferencias()["favoritos"]
+        self.assertEqual([f["tono"] for f in nuevos], [f["tono"] for f in viejos])
+        self.assertEqual({(v["esquema"], n["esquema"]) for v, n in zip(viejos, nuevos)},
+                         {("analogos", "vecinos"), ("triadico", "acento"), ("dividido", "acento")})
+        self.assertEqual(self.leer("preferencias.json")["favoritos"], nuevos)
+        self.assertEqual(migracion.cargar_preferencias()["favoritos"], nuevos)
+
+    def test_los_colores_de_hoy_no_cambian(self):
+        p, antes = migracion.cargar_preferencias(), self.leer_original("estado.json")["azar"]
+        hoy = estado.cargar(p, VIERNES)[0].azar
+        self.assertEqual((hoy["trabajo"], hoy["descanso"]), (antes["trabajo"], antes["descanso"]))
+        self.assertNotIn("reparto", hoy)                # se sigue pintando como en la 4.0
+        self.assertEqual(hoy["receta"], p["favoritos"][0])
 
     def test_solo_mis_gastos_sin_haber_recordado_nunca_los_ajustes(self):
         os.remove(rutas.preferencias())

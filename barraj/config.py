@@ -7,8 +7,8 @@ import shutil
 import time
 
 from . import rutas
-from .azar import receta_valida
-from .color import color_valido
+from .azar import leer_receta
+from .color import color_valido, reparto_valido
 from .horario import HORARIO_DEF, entre_semana, excepciones_validas, horario_valido
 from .monitores import MODOS_MONITOR, ficha_valida
 from .textos import tx
@@ -142,7 +142,10 @@ def _estilo(valor, defecto: dict) -> dict:
         colores = [color_valido(valor.get("c1"), c1), color_valido(valor.get("c2"), c2)]
     if len(colores) < COLORES_MIN:
         colores = list(defecto["colores"])
-    return {"tipo": _opcion(valor.get("tipo"), ESTILOS_COLOR, defecto["tipo"]), "colores": colores}
+    estilo = {"tipo": _opcion(valor.get("tipo"), ESTILOS_COLOR, defecto["tipo"]), "colores": colores}
+    if reparto_valido(valor.get("reparto"), len(colores)):      # unos del azar retocados a mano
+        estilo["reparto"] = copy.deepcopy(valor["reparto"])
+    return estilo
 
 
 def _tema_propio(valor, defecto: dict) -> dict:
@@ -229,7 +232,7 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     c["origen_color"] = _opcion(d.get("origen_color"), ORIGENES_COLOR, base["origen_color"])
     favoritos = d.get("favoritos", base["favoritos"])
     c["favoritos"] = (
-        [dict(r) for r in favoritos if receta_valida(r)][-FAVORITOS_MAX:]
+        [r for r in map(leer_receta, favoritos) if r][-FAVORITOS_MAX:]     # convierte los de la 4.0
         if isinstance(favoritos, list) else base["favoritos"]
     )
     c["brillo"] = bool(d.get("brillo", base["brillo"]))

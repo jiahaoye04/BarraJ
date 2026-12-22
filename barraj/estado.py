@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from . import rutas, tiempo
-from .azar import azar_valido
+from .azar import leer_azar
 from .config import PERMANENTES, entero, escribir_json, leer_json, normalizar_config
 from .horario import DIA_MIN, duracion_propuesta
 from .textos import tx
@@ -192,7 +192,7 @@ def desde_dict(datos, preferencias: dict, hoy) -> tuple[Jornada, dict] | None:
         hitos_disparados=set(datos.get("hitos_disparados") or []),
         descansos_avisados=set(datos.get("descansos_avisados") or []),
         silenciado=bool(datos.get("silenciado", False)),
-        azar=datos["azar"] if azar_valido(datos.get("azar")) else None,
+        azar=leer_azar(datos.get("azar")),
     )
     auto = datos.get("descanso_auto")
     if isinstance(auto, dict):

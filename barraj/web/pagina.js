@@ -280,6 +280,7 @@ function ponerColores(nuevos) {
   for (const [modo, colores] of Object.entries(nuevos)) {
     const estilo = C["estilo_" + modo];
     estilo.colores = [...colores];
+    delete estilo.reparto;                  // era de los colores del azar
     if (estilo.tipo === "plano") estilo.tipo = "degradado";
   }
   cambio();
@@ -297,6 +298,7 @@ function tarjetaColor(modo) {
   const cambiarNumero = (n) => {
     pasarAFijo();
     const c = C["estilo_" + modo].colores;
+    delete C["estilo_" + modo].reparto;     // era para el número de colores que había
     if (n > 0 && c.length < max) c.push(c[0]); else if (n < 0 && c.length > min) c.pop();
     cambio();
   };

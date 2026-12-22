@@ -9,14 +9,14 @@ from datetime import date
 
 from . import config, gastos, horario, temas, tiempo
 from .azar import estilo_del_dia
-from .color import Degradado
+from .color import degradado_de
 from .emojis import separar_emojis
 from .generador import colores_burbuja
 from .monitores import MODOS_MONITOR, Monitor, buscar, ficha, ordenados
 from .textos import ES, tx
 from .version import NOMBRE_APP, VERSION
 
-MUESTRAS = 25                       # colores con los que la página pinta un degradado
+MUESTRAS = 49                       # colores con los que la página pinta un degradado
 
 # Lo que la barra enseña mientras se elige, sin esperar a guardar
 CLAVES_VISUALES = (
@@ -119,7 +119,7 @@ def _tira(estilo: dict) -> list[str]:
     """Colores repartidos a lo largo de la barra, para un linear-gradient."""
     if estilo["tipo"] == "plano":
         return [estilo["colores"][0]] * 2
-    degradado = Degradado(estilo["colores"], ciclico=estilo["tipo"] == "movimiento")
+    degradado = degradado_de(estilo, ciclico=estilo["tipo"] == "movimiento")
     if estilo["tipo"] == "cambiante":
         return ["#%02x%02x%02x" % tuple(degradado.en(0.6))] * 2
     return ["#%02x%02x%02x" % tuple(degradado.en(i / (MUESTRAS - 1))) for i in range(MUESTRAS)]

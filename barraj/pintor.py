@@ -2,7 +2,7 @@
 
 from PIL import Image
 
-from .color import Degradado, color_contraste, hex_a_rgb, mezclar_rgb
+from .color import color_contraste, degradado_de, hex_a_rgb, mezclar_rgb
 
 PERIODO_MOVIMIENTO = 8.0            # s que tarda el degradado en dar una vuelta
 
@@ -15,9 +15,9 @@ BRILLO_HALO = 6                     # px de halo por delante de la punta
 PASOS_DEGRADADO = 512               # se calculan estos colores y se estiran al ancho
 
 
-def _construir_tira(colores, n: int, ciclica: bool) -> Image.Image:
+def _construir_tira(estilo: dict, n: int, ciclica: bool) -> Image.Image:
     """Tira de 1 px de alto: los colores a lo largo de n px, o dos vueltas cíclicas."""
-    degradado = Degradado(colores, ciclico=ciclica)
+    degradado = degradado_de(estilo, ciclica)
     pasos = min(PASOS_DEGRADADO, max(2, n))
     img = Image.new("RGB", (pasos, 1))
     img.putdata([degradado.en(i / (pasos if ciclica else pasos - 1)) for i in range(pasos)])
@@ -45,17 +45,17 @@ class PintorBarra:
         self._cache.clear()
 
     def _tira(self, estilo: dict, ancho: int, progreso: float) -> Image.Image:
-        tipo, colores = estilo["tipo"], tuple(estilo["colores"])
+        tipo, colores, reparto = estilo["tipo"], estilo["colores"], estilo.get("reparto")
         if tipo == "plano":
             return Image.new("RGB", (ancho, 1), hex_a_rgb(colores[0]))
         if tipo == "cambiante":
-            return Image.new("RGB", (ancho, 1), Degradado(colores).en(progreso))
-        clave = (tipo, colores, ancho)
+            return Image.new("RGB", (ancho, 1), degradado_de(estilo).en(progreso))
+        clave = (tipo, tuple(colores), ancho, reparto and (*reparto["pesos"], *reparto["cruces"]))
         tira = self._cache.get(clave)
         if tira is None:
             if len(self._cache) > 24:
                 self._cache.clear()
-            tira = self._cache[clave] = _construir_tira(colores, ancho, tipo == "movimiento")
+            tira = self._cache[clave] = _construir_tira(estilo, ancho, tipo == "movimiento")
         return tira
 
     def pintar(
