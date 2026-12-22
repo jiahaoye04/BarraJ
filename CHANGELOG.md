@@ -16,6 +16,49 @@ Las decisiones técnicas, en [`docs/NOTAS_TECNICAS.md`](docs/NOTAS_TECNICAS.md).
 
 ---
 
+## [4.1.0] — 2026-12-22 · «A su hora»
+
+[Notas de la versión completas →](docs/notas-de-version/4.1.0.md)
+
+### Añadido
+
+- **Horario semanal** en General, con las horas de cada día, y **horas de otra
+  fecha** para dejar puestos antes los festivos y los días cortos.
+- **Hoy trabajo…**, en la bandeja: otra duración solo para hoy.
+- **Margen de fichaje**: los minutos desde que fichas hasta que estás en el PC, que se
+  restan de la hora de inicio.
+- **Recordatorios**: avisos a una hora que no se van solos ni roban el foco, con varias
+  antelaciones, repeticiones, *En 5 min* y una marca en la barra.
+- **Escritorio remoto**: a pantalla completa cuenta como trabajo normal. Se puede
+  apagar en Avisos.
+- **Logo propio** en la ventana, el ejecutable y la bandeja en espera, y botón propio
+  en la barra de tareas.
+- Intensidad **Automática** en el avance equilibrado: depende de las horas de cada día.
+- Copia de las preferencias anteriores en `preferencias.4.0.json` antes de
+  convertirlas.
+
+### Cambiado
+
+- ⚠️ *Trabajo efectivo* pasa a ser el horario semanal. La duración de antes se pone de
+  lunes a viernes, salvo que en Mis gastos hubiera otro horario: entonces manda ese.
+- ⚠️ *Empezar sola* no arranca, ni se abre Configurar, en un día sin horas.
+- ⚠️ Mis gastos usa el horario de General. Si tenía el de fábrica, lo que se gana por
+  hora puede cambiar; BarraJ avisa una vez.
+- ⚠️ Los **colores al azar** del trabajo salen de tres estilos nuevos (un tono, vecinos
+  y acento), sin recorrer la rueda de color. Los favoritos se convierten solos y los
+  colores de hoy no cambian.
+- Al acabar la jornada sin *Iniciar con Windows*, BarraJ espera en la bandeja si queda
+  algún recordatorio para hoy.
+
+### Corregido
+
+- Un fichero de datos ocupado por otro programa al arrancar ya no se toma por vacío: se
+  espera a que lo suelte y no se pisa.
+- Al pasar el ratón por la opción elegida de un grupo de botones, el texto se quedaba
+  oscuro sobre oscuro.
+
+---
+
 ## [4.0.0] — 2026-12-07 · «Interfaz nueva»
 
 [Notas de la versión completas →](docs/notas-de-version/4.0.0.md)
@@ -344,6 +387,7 @@ Primera versión.
 - Tooltip con el tiempo restante.
 - Progreso del día guardado entre reinicios.
 
+[4.1.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v4.1.0
 [4.0.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v4.0.0
 [3.2.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v3.2.0
 [3.1.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v3.1.0

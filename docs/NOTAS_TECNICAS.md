@@ -9,6 +9,101 @@ Las entradas van de la más nueva a la más antigua.
 
 ---
 
+## 4.1.0 · 2026-12-22 — «A su hora»
+
+### Horario
+
+- `horario.py` es el único sitio que sabe cuánto se trabaja un día: `minutos_de(cfg, dia)`
+  y `duracion_propuesta(cfg, dia)`. `cfg["duracion_min"]` ya no existe: la duración es un
+  valor de la jornada, en `estado.json` (versión 3).
+- `config.PERMANENTES` son las claves que se recuerdan aunque *Recordar* esté apagado
+  (horario, otras fechas, *Empezar sola*, margen y favoritos): no tienen sentido «solo
+  para hoy». Al leer `estado.json` nunca se toman de ahí.
+- `gastos.json` guarda una copia del horario, para la 4.0 y por si no se pudo escribir la
+  migración. Manda el de `preferencias.json`.
+- La 4.0 guardaba la curva **ya calculada**, sin decir si era la automática. Si coincide
+  con la recomendada para su duración, se toma por automática, tanto en las preferencias
+  como en la jornada en curso.
+- Los festivos no cuentan para *Mis gastos*: se cobran igual.
+
+### Colores al azar
+
+- `Degradado` interpola en OKLCH girando el tono: entre dos colores opuestos pasa por
+  todos los de en medio. `Mezcla` va en OKLab directa, con el peso de cada color y el
+  ancho de cada cruce, que viajan en `reparto`. **Para pintar un estilo, siempre
+  `color.degradado_de(estilo)`**, que elige una u otra.
+- Unos colores guardados sin `reparto` son de la 4.0 y se siguen pintando con
+  `Degradado`: al actualizar, la barra no cambia de color.
+- El plan sorteaba el tono por sextantes. Con la zona marrón (30-118°) descartada, el de
+  60 a 120 solo tenía una salida, y un mismo oliva salía en el 12-17 % de las jornadas.
+  Ahora hay seis tramos (`TRAMOS_TONO`) que se la saltan. Amarillos y naranjas salen como
+  segundo color o como acento.
+- El descarte por croma relativo al máximo de sRGB no llegaba a descartar nada, porque ya
+  se pide un croma mínimo de .12: se ha quitado.
+
+### Recordatorios
+
+- `recordatorios.py`, sin Tk. `Agenda.avanzar(ahora)` devuelve lo vencido desde la última
+  vez que se miró: es lo mismo para un segundo que para un fin de semana suspendido.
+- Una **cita** es un recordatorio en un día. Lo avisado se apunta por cita, así que un
+  reloj que va hacia atrás no repite nada.
+- Dos ficheros: lo que escribe el usuario y lo ya avisado. Así, editar uno a mano no pisa
+  el otro.
+- Las ventanas (`avisador.py`) tienen su propio bucle, que no depende de la jornada ni del
+  diálogo. Con `WS_EX_NOACTIVATE` y sin perseguir a nada: son las burbujas las que se
+  apartan.
+- Recién puesta o movida, la ventana ignora los clics medio segundo: iban para otra cosa.
+
+### Escritorio remoto
+
+- Se mira el ejecutable de la ventana en primer plano (`winapi.CLIENTES_REMOTOS`), nunca
+  su título. El modo presentación y la sesión bloqueada siguen contando.
+
+### Icono
+
+- Windows agrupa los botones por AppUserModelID, no por icono. Se pone en los dos
+  procesos, antes de crear ninguna ventana.
+- `icon=` de pywebview no vale en Windows: el icono se pone en la ventana nativa.
+
+### Ficheros ocupados
+
+Lo encontró la revisión, y podía borrar todos los ajustes sin tocar nada:
+
+- «No existe», «está dañado» y «otro programa no lo suelta» se trataban igual: valores de
+  fábrica. Con el horario de fábrica saltaba el aviso de cambio de horario, y al darlo se
+  guardaban encima de los buenos.
+- Ahora `leer_json` reintenta y apunta los que no se han dejado leer. `escribir_json` no
+  pisa uno de esos sin copiarlo antes, y si no puede copiarlo no escribe.
+- La barra mira cada segundo si ya los han soltado, y entonces los lee, migra y aplica.
+  Hasta ese momento *Mis gastos* no hace cuentas.
+- La migración copia antes las preferencias a `preferencias.4.0.json`.
+
+### Otros fallos encontrados por el camino
+
+- Una fila mal escrita a mano en `recordatorios.json` no cambiaba nada de lo que se
+  entendía, y la recarga salía antes de hacer la copia. En el siguiente guardado se perdía.
+- Lo que cambiaba en `recordatorios.json` con Configurar abierto se perdía al guardar.
+  `fundir` lo junta: la ventana solo manda en lo que se ha tocado en ella.
+- `date()` con un año enorme da `OverflowError`, que no es `ValueError`: *Guardar* no hacía
+  nada ni decía por qué.
+
+### Pruebas
+
+- Workflow **Pruebas**: en cada PR, `unittest` en Windows y `tests/humo.py`, que abre
+  BarraJ de verdad con datos temporales, mira la barra, la ventana, el icono y un
+  recordatorio, y guarda capturas. **Ejecutable**, lanzado a mano, pasa lo mismo con el
+  `.exe`.
+- `BARRAJ_PRUEBA` y `BARRAJ_AHORA` (`desarrollo.py`) abren una instancia aparte, sin tocar
+  el registro y a la hora que se quiera.
+- `python -m unittest`: 230 pruebas. `tests/referencia/4.0.0/` son ficheros escritos por
+  la 4.0, con datos inventados.
+- En Linux: 400 carpetas escritas por la 4.0 y migradas, sin perder nada, y la barra con
+  `xvfb` y un reloj propio.
+- Sin probar: una sesión remota real, varios monitores, escalado distinto del 100 %, una
+  suspensión real y cómo se ven los colores en una pantalla.
+
+---
+
 ## 4.0.0 · 2026-12-07 — «Interfaz nueva»
 
 ### Dos procesos
@@ -839,8 +934,24 @@ descansar no retrasaba la hora de salida. Modelo incorrecto para mi horario real
 
 ## Pendiente / ideas
 
-La [hoja de ruta](HOJA_DE_RUTA.md) llega hasta la 4.0. Aquí queda lo que no tiene
-versión:
+Las ideas de funciones nuevas están en la [hoja de ruta](HOJA_DE_RUTA.md). Aquí queda lo
+que no tiene versión:
+
+- **Un recordatorio abierto que no vuelve al reiniciar.** Lo avisado no se repite, aunque
+  nadie haya pulsado *Vale*. Bastaría con guardar que la ventana seguía abierta. Por
+  decidir.
+- Probar con una sesión de Escritorio remoto real, también con la sesión en un monitor y
+  el foco en otro.
+- Un recordatorio diario con una antelación de un día: a su hora, el aviso del día
+  siguiente sustituye al de hoy.
+- Un reloj del equipo adelantado por error borra los recordatorios de una vez y las otras
+  fechas que da por pasados.
+- Si se pierde `recordatorios_estado.json`, los de una vez que vencieron con BarraJ
+  cerrada se borran sin decirlo.
+- En un día sin horas, Configurar desde la bandeja solo ofrece empezar la jornada. Para
+  cambiar el horario sin empezarla hay que entrar por *Recordatorios* o *Mis gastos*.
+- Lo que se cambie a mano en `preferencias.json` con Configurar abierto se pierde al
+  guardar.
 
 - Probar lo que la 3.0 dejó sin probar (ver arriba).
 - Confirmar con `diagnostico.log` que la burbuja cuadra con escalados del
@@ -849,7 +960,6 @@ versión:
   todas las pantallas.
 - Salir sin borrar el progreso del día. Hoy *Terminar* siempre lo borra, y para
   actualizar a media jornada hay que usar el Administrador de tareas.
-- Días laborables para «Empezar sola».
 
 **Descartado**
 
