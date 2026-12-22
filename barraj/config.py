@@ -9,11 +9,11 @@ import time
 from . import rutas
 from .azar import receta_valida
 from .color import color_valido
+from .horario import HORARIO_DEF, entre_semana, excepciones_validas, horario_valido
 from .monitores import MODOS_MONITOR, ficha_valida
 from .textos import tx
-from .tiempo import CURVAS, minutos_hhmm
+from .tiempo import CURVAS
 
-DURACION_POR_DEFECTO = "8:30"
 COLOR_TRABAJO_DEF = "#2f81f7"       # azul
 COLOR_TRABAJO2_DEF = "#a371f7"      # violeta (segundo color de degradados)
 COLOR_DESCANSO_DEF = "#2ea043"      # verde
@@ -48,6 +48,9 @@ HITOS_DEF = [
     {"tipo": "restante", "valor": "0:10", "mensaje": tx("fabrica.quedan_10")},
 ]
 
+# Solo tienen sentido para otros días: se recuerdan siempre, aunque lo demás sea «solo hoy»
+PERMANENTES = ("horario", "excepciones", "empezar_sola", "favoritos")
+
 # Avance por saltos: preaviso y aparición
 PREAVISO_DEF = 2                    # s con la cabeza encendida antes de saltar
 RECTA_FINAL_DEF = 10                # min finales en los que se avanza sin saltos
@@ -55,9 +58,11 @@ RECTA_FINAL_DEF = 10                # min finales en los que se avanza sin salto
 
 def config_por_defecto() -> dict:
     return {
-        "duracion_min": minutos_hhmm(DURACION_POR_DEFECTO),
+        "horario": list(HORARIO_DEF),       # minutos, de lunes a domingo
+        "excepciones": {},                  # "2026-12-24" -> minutos; 0 = festivo
+        "aviso_horario": False,             # falta contar que Mis gastos ha cambiado de horario
         "progreso": "real",
-        "curva": None,                      # None = recomendada por horas
+        "curva": None,                      # None = la recomendada para las horas de hoy
         "al_completar": "cerrar",
         "color_extra": COLOR_EXTRA_DEF,
         "inactividad": False,
@@ -167,7 +172,7 @@ def _hitos(valor, defecto: list) -> list:
 def normalizar_config(datos, base: dict | None = None) -> dict:
     """
     Valida un diccionario de configuración clave a clave; lo que falte o no
-    sea válido se toma de `base`. Migra los formatos de la v1.x y de la 2.0 a la 3.0.
+    sea válido se toma de `base`. Migra los formatos de la v1.x y de la 2.0 a la 4.0.
     """
     base = copy.deepcopy(base) if base else config_por_defecto()
     if not isinstance(datos, dict):
@@ -184,8 +189,17 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
             "tipo": "plano", "c1": d.get("color_descanso"), "c2": base["estilo_descanso"]["colores"][1],
         }
 
+    # Hasta la 4.0: la misma duración todos los días. Mis gastos aparte (ver migracion.py)
+    if "horario" not in d:
+        duracion = entero(d.get("duracion_min"), 1, 24 * 60, 0)
+        if duracion:
+            d["horario"] = entre_semana(duracion)
+
     c = {}
-    c["duracion_min"] = entero(d.get("duracion_min"), 1, 24 * 60, base["duracion_min"])
+    c["horario"] = horario_valido(d.get("horario")) or base["horario"]
+    excepciones = excepciones_validas(d.get("excepciones"))
+    c["excepciones"] = base["excepciones"] if excepciones is None else excepciones
+    c["aviso_horario"] = bool(d.get("aviso_horario", base["aviso_horario"]))
     c["progreso"] = _opcion(d.get("progreso"), ("real", "curva"), base["progreso"])
     c["curva"] = d["curva"] if d.get("curva") in CURVAS else base["curva"]
     c["al_completar"] = _opcion(d.get("al_completar"), ("cerrar", "extra"), base["al_completar"])
@@ -298,12 +312,8 @@ def leer_o_apartar(ruta: str):
     return datos
 
 
-def cargar_preferencias() -> dict:
-    return normalizar_config(leer_o_apartar(rutas.preferencias()))
-
-
 def guardar_preferencias(cfg: dict) -> bool:
-    return escribir_json(rutas.preferencias(), dict(cfg, version=3))
+    return escribir_json(rutas.preferencias(), dict(cfg, version=4))
 
 
 class VigiaPreferencias:

@@ -7,7 +7,7 @@ import copy
 import os
 from datetime import date
 
-from . import config, gastos, temas, tiempo
+from . import config, gastos, horario, temas, tiempo
 from .azar import estilo_del_dia
 from .color import Degradado
 from .emojis import separar_emojis
@@ -38,21 +38,35 @@ class NoValido(ValueError):
 # ------------------------------------------------------------------- arranque
 def datos_iniciales(
     cfg: dict, azar: dict | None, inicio: str, con_windows: bool, monitores: list[Monitor],
-    cuentas: gastos.Cuentas, pagina: str, empezar: bool, en_curso: bool, hoy: date,
+    cuentas: gastos.Cuentas, pagina: str, empezar: bool, duracion: int | None, hoy: date,
 ) -> dict:
-    """Lo primero que manda la barra a la ventana, listo para JSON."""
+    """
+    Lo primero que manda la barra a la ventana, listo para JSON. `duracion` es la de la
+    jornada en curso (None si no la hay) y `hoy`, el día en que empezó.
+    """
+    propuesta = horario.duracion_propuesta(cfg, hoy)
     return {
         "tipo": "datos", "pagina": pagina, "hoy": hoy.isoformat(),
         "empezar": empezar,                 # guardar empieza la jornada (o corrige la de hoy)
-        "en_curso": en_curso,
+        "en_curso": duracion is not None,
         "formulario": {
-            "inicio": inicio, "duracion": tiempo.formatear_hhmm(cfg["duracion_min"]),
+            "inicio": inicio, "duracion": tiempo.formatear_hhmm(duracion or propuesta),
+            "solo_hoy": duracion not in (None, propuesta),      # si no, la que diga el horario
+            "horario": [_horas(m) for m in cfg["horario"]],
+            "excepciones": [
+                {"fecha": horario.formatear_fecha(date.fromisoformat(f), hoy), "horas": _horas(m)}
+                for f, m in cfg["excepciones"].items()
+            ],
             "cfg": cfg, "azar": azar, "con_windows": con_windows, "recordar": False,
             "gastos": gastos_a_formulario(cuentas.datos),
         },
         "gastos_estado": cuentas.estado,
         "monitores": describir_monitores(monitores, cfg),
     }
+
+
+def _horas(minutos: int) -> str:
+    return tiempo.formatear_hhmm(minutos) if minutos else ""
 
 
 def opciones() -> dict:
@@ -141,23 +155,63 @@ def muestras_temas(cfg: dict) -> dict[str, dict]:
 
 
 # ---------------------------------------------------------------------- leer
-def leer_cfg(formulario: dict, base: dict) -> dict:
+def leer_horario(textos) -> tuple[list[int], list[dict]]:
+    """(minutos de cada día, errores). Vacío es que no se trabaja."""
+    minutos, errores = [], []
+    for i, texto in enumerate(textos or []):
+        try:
+            minutos.append(horario.leer_horas(str(texto)))
+        except ValueError:
+            minutos.append(0)
+            errores.append({"mensaje": tx("error.duracion"), "campo": f"horario-{i}"})
+    return horario.horario_valido(minutos) or [0] * 7, errores
+
+
+def leer_excepciones(filas, hoy: date) -> tuple[dict[str, int], list[dict]]:
+    """(minutos de cada fecha, errores). Una fecha sin horas es un festivo."""
+    leidas, errores = {}, []
+    for i, fila in enumerate(filas or []):
+        fecha, horas = str(fila.get("fecha", "")).strip(), str(fila.get("horas", "")).strip()
+        if not fecha and not horas:
+            continue                        # filas vacías: se ignoran
+        try:
+            clave = horario.leer_fecha(fecha, hoy).isoformat()
+        except ValueError:
+            valor = fecha or tx("error.hito_vacio")
+            errores.append({"mensaje": tx("error.fecha", valor=valor), "campo": f"fecha-{i}"})
+            continue
+        if clave in leidas:
+            errores.append({"mensaje": tx("error.fecha_repetida", valor=fecha), "campo": f"fecha-{i}"})
+            continue
+        try:
+            leidas[clave] = horario.leer_horas(horas)
+        except ValueError:
+            errores.append({"mensaje": tx("error.duracion"), "campo": f"horas-{i}"})
+    return horario.excepciones_validas(leidas), errores
+
+
+def duracion_de_hoy(cfg: dict, hoy: date) -> str:
+    """La que sale del horario, mientras no se escriba otra solo para hoy."""
+    return tiempo.formatear_hhmm(horario.duracion_propuesta(cfg, hoy))
+
+
+def leer_cfg(formulario: dict, base: dict, hoy: date) -> dict:
     """La configuración del formulario, corregida. Para la vista previa: no protesta."""
     cfg = config.normalizar_config(formulario.get("cfg"), base=base)
+    for clave, (valor, errores) in (
+        ("horario", leer_horario(formulario.get("horario"))),
+        ("excepciones", leer_excepciones(formulario.get("excepciones"), hoy)),
+    ):
+        if not errores:
+            cfg[clave] = valor
     if cfg["visibilidad"] == "salto" and not (
         cfg["saltos"] and cfg["brillo"] and cfg["brillo_modo"] != "continuo"
     ):
         cfg["visibilidad"] = "auto"         # sin saltos no hay con qué aparecer
-    try:
-        duracion = tiempo.minutos_hhmm(formulario["duracion"])
-        if 0 < duracion <= 24 * 60:
-            cfg["duracion_min"] = duracion
-    except (KeyError, ValueError, AttributeError):
-        pass
     return cfg
 
 
-def validar(formulario: dict, base: dict) -> dict:
+def validar(formulario: dict, base: dict, hoy: date) -> dict:
     """Lo que se manda a la barra al guardar. NoValido si hay algo mal."""
     inicio = str(formulario.get("inicio", "")).strip()
     try:
@@ -166,13 +220,21 @@ def validar(formulario: dict, base: dict) -> dict:
             raise ValueError
     except ValueError:
         raise NoValido(tx("error.inicio"), "general", "inicio") from None
-    try:
-        if not 0 < tiempo.minutos_hhmm(str(formulario.get("duracion", ""))) <= 24 * 60:
-            raise ValueError
-    except ValueError:
-        raise NoValido(tx("error.duracion"), "general", "duracion") from None
+    cfg = leer_cfg(formulario, base, hoy)
+    duracion = horario.duracion_propuesta(cfg, hoy)
+    if formulario.get("solo_hoy"):
+        try:
+            duracion = horario.leer_horas(str(formulario.get("duracion", "")))
+            if not duracion:
+                raise ValueError
+        except ValueError:
+            raise NoValido(tx("error.duracion"), "general", "duracion") from None
+    for _, errores in (
+        leer_horario(formulario.get("horario")), leer_excepciones(formulario.get("excepciones"), hoy),
+    ):
+        if errores:
+            raise NoValido(errores[0]["mensaje"], "general", errores[0]["campo"])
 
-    cfg = leer_cfg(formulario, base)
     hitos = []
     for i, hito in enumerate(cfg["hitos"]):
         hito = {k: v.strip() for k, v in hito.items()}
@@ -189,11 +251,11 @@ def validar(formulario: dict, base: dict) -> dict:
     if cfg["celebracion"] == "emojis_propios" and not separar_emojis(cfg["emojis_propios"]):
         raise NoValido(tx("error.emojis"), "celebracion", "emojis")
 
-    datos, errores = leer_gastos(formulario.get("gastos") or {})
+    datos, errores = leer_gastos(formulario.get("gastos") or {}, cfg["horario"])
     if errores:
-        raise NoValido(errores[0]["mensaje"], "gastos", errores[0]["campo"])
+        raise NoValido(errores[0]["mensaje"], errores[0]["pagina"], errores[0]["campo"])
     return {
-        "tipo": "aceptar", "inicio": inicio, "cfg": cfg, "azar": formulario.get("azar"),
+        "tipo": "aceptar", "inicio": inicio, "duracion": duracion, "cfg": cfg, "azar": formulario.get("azar"),
         "recordar": bool(formulario.get("recordar")),
         "con_windows": bool(formulario.get("con_windows")), "gastos": datos,
     }
@@ -209,11 +271,11 @@ def _importe(centimos: int) -> str:
 
 
 def gastos_a_formulario(datos: dict) -> dict:
-    """Importes y horas como texto: es lo que se escribe en la página."""
+    """Importes como texto: es lo que se escribe en la página. El horario está en General."""
     d = copy.deepcopy(datos)
+    del d["horario"]
     for clave in ("por_hora", "neto"):
         d["sueldo"][clave] = _importe(d["sueldo"][clave])
-    d["horario"] = [tiempo.formatear_hhmm(m) if m else "" for m in d["horario"]]
     for g in d["gastos"]:
         g["precio"] = _importe(g["precio"])
     for m in d["metas"]:
@@ -221,12 +283,15 @@ def gastos_a_formulario(datos: dict) -> dict:
     return d
 
 
-def leer_gastos(formulario: dict) -> tuple[dict, list[dict]]:
-    """(datos con lo que se entiende, errores). Cada error lleva el campo en el que está."""
-    d, errores = copy.deepcopy(formulario), []
+def leer_gastos(formulario: dict, semana: list[int]) -> tuple[dict, list[dict]]:
+    """
+    (datos con lo que se entiende, errores), con el horario de General. Cada error lleva la
+    página y el campo en los que está.
+    """
+    d, errores = {**copy.deepcopy(formulario), "horario": list(semana)}, []
 
-    def error(mensaje: str, campo: str) -> None:
-        errores.append({"mensaje": mensaje, "campo": campo})
+    def error(mensaje: str, campo: str, pagina: str = "gastos") -> None:
+        errores.append({"mensaje": mensaje, "campo": campo, "pagina": pagina})
 
     sueldo = d.get("sueldo") or {}
     for clave in ("por_hora", "neto"):
@@ -240,21 +305,8 @@ def leer_gastos(formulario: dict) -> tuple[dict, list[dict]]:
     if d.get("activo") and not sueldo[elegido] and not errores:
         error(tx("error.sueldo"), elegido)
 
-    horario = []
-    for i, texto in enumerate(d.get("horario") or []):
-        minutos = 0
-        if str(texto).strip():
-            try:
-                minutos = tiempo.minutos_hhmm(str(texto))
-                if minutos > 24 * 60:
-                    raise ValueError
-            except ValueError:
-                minutos = 0
-                error(tx("error.duracion"), f"horario-{i}")
-        horario.append(minutos)
-    d["horario"] = horario
-    if d.get("activo") and not any(horario) and not errores:
-        error(tx("error.horario"), "horario-0")
+    if d.get("activo") and not any(semana) and not errores:
+        error(tx("error.horario"), "horario-0", "general")
 
     for lista, importe in (("gastos", "precio"), ("metas", "importe")):
         leidas = []
@@ -302,9 +354,9 @@ def _nota_meta(m: dict) -> str:
     return tx("gastos.meta_sin_sobra")
 
 
-def calcular_gastos(formulario: dict, estado: dict, hoy: date) -> dict:
+def calcular_gastos(formulario: dict, semana: list[str], estado: dict, hoy: date) -> dict:
     """Lo que enseña Mis gastos con lo que hay escrito en este momento, ya en texto."""
-    datos, errores = leer_gastos(formulario)
+    datos, errores = leer_gastos(formulario, leer_horario(semana)[0])
     r = gastos.simular(datos, estado, hoy)
     if r is None:
         return {"errores": errores, "resumen": None}

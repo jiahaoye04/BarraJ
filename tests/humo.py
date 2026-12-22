@@ -205,6 +205,10 @@ def la_barra_se_ve(orden: list[str], capturas: str) -> None:
             raise Fallo(f"la barra no está a la mitad: {colores}")
         if b.proceso.poll() is not None or "Traceback" in b.salida():
             raise Fallo("BarraJ ha fallado")
+        # Con datos de la 4.0: la duración pasa al horario y la jornada en curso no se mueve
+        guardadas = b.leer("preferencias.json")
+        if (guardadas["version"], guardadas.get("horario")) != (4, [450] * 5 + [0, 0]):
+            raise Fallo(f"las preferencias no se han migrado: {guardadas}")
 
 
 def la_ventana_se_abre(orden: list[str], capturas: str) -> None:

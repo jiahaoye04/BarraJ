@@ -7,7 +7,9 @@ import pystray
 from PIL import Image, ImageDraw
 
 from . import rutas
+from .horario import duraciones_para_hoy
 from .textos import tx
+from .tiempo import formatear_hhmm
 from .version import NOMBRE_APP, VERSION
 
 if TYPE_CHECKING:
@@ -46,6 +48,10 @@ class Bandeja:
             pystray.MenuItem(
                 tx("bandeja.gastos"), self._accion(lambda: app.pedir_configuracion(pagina="gastos")),
             ),
+            pystray.MenuItem(
+                tx("bandeja.hoy_trabajo"), pystray.Menu(self._duraciones),
+                enabled=lambda _item: not app.en_espera,
+            ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
                 tx("bandeja.dado"), self._accion(app.tirar_dado),
@@ -78,6 +84,20 @@ class Bandeja:
         def manejador(*_args) -> None:
             self.app.root.after(0, funcion)
         return manejador
+
+    def _duraciones(self):
+        """Submenú «Hoy trabajo…»: se rehace cada vez, porque depende del horario."""
+        app = self.app
+        actual = app.duracion_min
+        for minutos in duraciones_para_hoy(app.cfg, actual):
+            yield pystray.MenuItem(
+                formatear_hhmm(minutos), self._accion(lambda m=minutos: app.cambiar_duracion(m)),
+                checked=lambda _item, m=minutos: m == app.duracion_min, radio=True,
+            )
+        yield pystray.Menu.SEPARATOR
+        yield pystray.MenuItem(
+            tx("bandeja.otra_duracion"), self._accion(lambda: app.pedir_configuracion(pagina="general")),
+        )
 
     def _imagen(self) -> Image.Image | _Logo:
         if self.app.en_espera:              # sin jornada no hay modo que enseñar

@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from barraj import config, estado, rutas
+from barraj import config, estado, migracion, rutas
 from barraj.estado import Jornada
 
 HOY = datetime(2026, 3, 10, 9, 0)
@@ -64,7 +64,7 @@ class Cambios(unittest.TestCase):
 
 class Fichero(ConCarpeta):
     def test_ida_y_vuelta(self):
-        j = Jornada(silenciado=True, hitos_disparados={"porcentaje|25"}, descansos_avisados={"x"})
+        j = Jornada(duracion_min=300, silenciado=True, hitos_disparados={"porcentaje|25"}, descansos_avisados={"x"})
         j.fijar_inicio(h(9))
         j.empezar_descanso_auto(h(10), 600)
         cfg = config.normalizar_config({"altura": 7})
@@ -84,7 +84,8 @@ class Fichero(ConCarpeta):
             "inicio": h(9).isoformat(), "duracion_min": 420, "color_trabajo": "#112233",
             "tramos": [{"desde": h(9).isoformat(), "modo": "trabajo"}],
         }, config.config_por_defecto(), HOY.date())
-        self.assertEqual(cfg["duracion_min"], 420)
+        self.assertEqual(leida.duracion_min, 420)
+        self.assertEqual(cfg["horario"], config.config_por_defecto()["horario"])     # la de hoy, no la de siempre
         self.assertEqual(cfg["estilo_trabajo"]["colores"][0], "#112233")
         self.assertFalse(leida.completada)
 
@@ -95,13 +96,13 @@ class Fichero(ConCarpeta):
 
 class Preferencias(ConCarpeta):
     def test_sin_fichero_valores_de_fabrica(self):
-        self.assertEqual(config.cargar_preferencias(), config.config_por_defecto())
+        self.assertEqual(migracion.cargar_preferencias(), config.config_por_defecto())
 
     def test_fichero_danado_deja_copia(self):
         os.makedirs(self.carpeta)
         with open(rutas.preferencias(), "w", encoding="utf-8") as f:
             f.write('{"altura": 7, ')
-        self.assertEqual(config.cargar_preferencias(), config.config_por_defecto())
+        self.assertEqual(migracion.cargar_preferencias(), config.config_por_defecto())
         with open(os.path.join(self.carpeta, "preferencias.danado.json"), encoding="utf-8") as f:
             self.assertIn("altura", f.read())
 
@@ -122,7 +123,7 @@ class Preferencias(ConCarpeta):
         config.guardar_preferencias(config.normalizar_config({"altura": 3}))
         with mock.patch("barraj.config.os.replace", side_effect=PermissionError):
             self.assertFalse(config.guardar_preferencias(config.normalizar_config({"altura": 8})))
-        self.assertEqual(config.cargar_preferencias()["altura"], 3)
+        self.assertEqual(migracion.cargar_preferencias()["altura"], 3)
 
 
 class RecargaEnCaliente(ConCarpeta):
@@ -167,7 +168,7 @@ class SinWindows(unittest.TestCase):
     def test_la_logica_no_importa_tk_ni_ctypes(self):
         import ast
         raiz = os.path.dirname(config.__file__)
-        for nombre in ("animacion", "color", "config", "desarrollo", "emojis", "estado", "formulario", "gastos", "migracion", "monitores", "pintor", "rutas",
+        for nombre in ("animacion", "color", "config", "desarrollo", "emojis", "estado", "formulario", "gastos", "horario", "migracion", "monitores", "pintor", "rutas",
                        "temas", "textos", "tiempo", "version", "zigzag"):
             ruta = os.path.join(raiz, nombre + ".py")
             if not os.path.exists(ruta):

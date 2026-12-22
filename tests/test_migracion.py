@@ -46,7 +46,7 @@ class Migracion(unittest.TestCase):
         self.assertEqual(migracion.migrar(), "hecha")
         self.assertEqual(self.contenido(self.nueva), antes)
         self.assertEqual(self.contenido(self.antigua), antes)
-        self.assertEqual(config.cargar_preferencias()["altura"], 7)
+        self.assertEqual(migracion.cargar_preferencias()["altura"], 7)
         self.assertEqual(sorted(os.listdir(os.path.dirname(self.nueva))), ["BarraJ", migracion.CARPETA_ANTIGUA])
 
     def test_solo_una_vez(self):
@@ -67,7 +67,7 @@ class Migracion(unittest.TestCase):
             self.assertEqual(migracion.migrar(), "fallo")
         self.assertEqual(self.contenido(self.antigua), antes)
         self.assertEqual(os.listdir(os.path.dirname(self.nueva)), [migracion.CARPETA_ANTIGUA])
-        self.assertEqual(config.cargar_preferencias()["altura"], 7)     # no arranca de fábrica
+        self.assertEqual(migracion.cargar_preferencias()["altura"], 7)     # no arranca de fábrica
         rutas.usar_carpeta(None)
         self.assertEqual(migracion.migrar(), "hecha")                   # al siguiente arranque
 
@@ -83,7 +83,7 @@ class Migracion(unittest.TestCase):
         self.crear_antigua(imagen_ruta=os.path.join(self.antigua, "gato.png"))
         migracion.migrar()
         esperado = os.path.join(self.nueva, "gato.png")
-        self.assertEqual(config.cargar_preferencias()["imagen_ruta"], esperado)
+        self.assertEqual(migracion.cargar_preferencias()["imagen_ruta"], esperado)
         with open(rutas.estado(), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["config"]["imagen_ruta"], esperado)
 

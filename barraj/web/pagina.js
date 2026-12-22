@@ -215,14 +215,43 @@ const activo = (o, k, titulo, pista) => fila(titulo, pista, interruptor(o, k, ti
 const pares = (valores, prefijo) => valores.map((v) => [v, t(prefijo + v)]);
 
 /* ---------------------------------------------------------------- General */
+/* Las horas de hoy siguen al horario mientras no se escriban a mano; borrarlas vuelve a él. */
+function campoHoy() {
+  const hoy = {
+    get valor() { return F.duracion; },
+    set valor(v) { F.duracion = v; F.solo_hoy = v.trim() !== ""; },
+  };
+  const i = texto(hoy, "valor", { className: "corto", "data-campo": "duracion", "aria-label": t("general.duracion"), onblur: () => refrescar() });
+  alRefrescar(() => { if (!F.solo_hoy && document.activeElement !== i) i.value = F.duracion = aspecto.duracion_hoy; });
+  return i;
+}
+
+function listaFechas() {
+  const filas = h("div", { className: "fechas" });
+  const pintar = () => filas.replaceChildren(...F.excepciones.map((x, i) => h("div", { className: "control" },
+    texto(x, "fecha", { className: "corto", placeholder: "24/12", "data-campo": "fecha-" + i, "aria-label": t("general.excepcion_fecha") }), "→",
+    texto(x, "horas", { className: "corto", placeholder: t("general.excepcion_festivo"), "data-campo": "horas-" + i, "aria-label": t("general.excepcion_horas") }),
+    quitar(() => { F.excepciones.splice(i, 1); pintar(); cambio(); }, t("general.excepcion_quitar")))));
+  pintar();
+  return bloque(t("general.excepciones"), h("div", { className: "pista" }, t("general.excepciones_pista")), filas,
+    boton(t("general.excepcion_anadir"), () => { F.excepciones.push({ fecha: "", horas: "" }); pintar(); cambio(); filas.lastChild.querySelector("input").focus(); }));
+}
+
 function paginaGeneral() {
+  const dias = F.horario.map((_, i) => texto(F.horario, i, { "data-campo": "horario-" + i, placeholder: "—" }));
+  const semana = h("div", { className: "dias" }, dias.map((d, i) => h("label", {}, t("dia." + i), d)));
+  const copiarLunes = () => { for (let i = 1; i < 5; i++) { F.horario[i] = dias[i].value = dias[0].value; dias[i].classList.remove("mal"); } cambio(); };
   return [
-    ...seccion(t("general.hoy"), tarjeta(
-      D.empezar && fila(t("general.inicio"), t("general.inicio_pista"), texto(F, "inicio", { className: "corto", "data-campo": "inicio", "aria-label": t("general.inicio") })),
-      fila(t("general.duracion"), t("general.duracion_pista"), texto(F, "duracion", { className: "corto", "data-campo": "duracion", "aria-label": t("general.duracion") })))),
+    ...(!D.empezar ? [] : seccion(t("general.hoy"), tarjeta(
+      fila(t("general.inicio"), t("general.inicio_pista"), texto(F, "inicio", { className: "corto", "data-campo": "inicio", "aria-label": t("general.inicio") })),
+      fila(t("general.duracion"), t("general.duracion_pista"), campoHoy())))),
+    ...seccion(t("general.horario"), tarjeta(
+      bloque(t("general.horario_dias"), h("div", { className: "pista", style: { "margin-bottom": "9px" } }, t("general.horario_pista")),
+        semana, h("div", { className: "botones", style: { "margin-top": "10px" } }, boton(t("general.copiar_lunes"), copiarLunes))),
+      listaFechas())),
     ...seccion(t("general.avance"), tarjeta(
       fila(t("general.ritmo"), t("general.ritmo_pista"), segmentos(C, "progreso", [["real", t("general.avance_real")], ["curva", t("general.avance_curva")]], t("general.ritmo"))),
-      mostrarSi(sub(t("general.intensidad"), null, segmentos(C, "curva", pares(O.curvas, "curva."), t("general.intensidad"))), () => C.progreso === "curva"))),
+      mostrarSi(sub(t("general.intensidad"), t("general.intensidad_pista"), segmentos(C, "curva", [[null, t("curva.auto")], ...pares(O.curvas, "curva.")], t("general.intensidad"))), () => C.progreso === "curva"))),
     ...seccion(t("general.completar"), tarjeta(
       fila(t("general.tras_celebrar"), null, segmentos(C, "al_completar", [["cerrar", t("general.completar_cerrar")], ["extra", t("general.completar_extra")]], t("general.completar"))),
       mostrarSi(sub(t("general.color_extra"), null, color(() => C.color_extra, (v) => { C.color_extra = v; }, t("general.color_extra"))), () => C.al_completar === "extra"))),
@@ -483,7 +512,7 @@ function paginaApariencia() {
 /* ------------------------------------------------------------- Mis gastos */
 let turno = 0, temporizadorGastos = 0;
 async function recalcular() {
-  const mio = ++turno, r = await api().calcular(G);
+  const mio = ++turno, r = await api().calcular(G, F.horario);
   if (mio === turno) { calculo = r; refrescar(); }
 }
 const cambioGastos = () => { clearTimeout(temporizadorGastos); temporizadorGastos = setTimeout(recalcular, 150); };
@@ -546,7 +575,8 @@ function paginaGastos() {
       mostrarSi(fila(t("gastos.neto"), dato(() => calculo?.resumen && t("gastos.sale_a", calculo.resumen)), texto(G.sueldo, "neto", { className: "dinero", "data-campo": "neto", placeholder: "0,00", "aria-label": t("gastos.neto") }), "€"), () => G.sueldo.tipo === "periodo"),
       mostrarSi(fila(t("gastos.por_hora"), null, texto(G.sueldo, "por_hora", { className: "dinero", "data-campo": "por_hora", placeholder: "0,00", "aria-label": t("gastos.por_hora") }), "€"), () => G.sueldo.tipo === "hora"),
       bloque(t("gastos.horario"), h("div", { className: "pista", style: { "margin-bottom": "9px" } }, t("gastos.horario_pista")),
-        h("div", { className: "dias" }, G.horario.map((_, i) => h("label", {}, t("dia." + i), texto(G.horario, i, { "data-campo": "horario-" + i, placeholder: "—" }))))),
+        h("div", { className: "dias fijos" }, F.horario.map((horas, i) => h("div", {}, t("dia." + i), h("b", {}, horas.trim() || "—")))),
+        h("div", { className: "botones", style: { "margin-top": "10px" } }, boton(t("gastos.horario_cambiar"), () => { irA("general"); document.querySelector('[data-campo="horario-0"]').focus(); }))),
       fila(t("gastos.dia_inicio"), t("gastos.dia_inicio_pista"), numero(G, "dia_inicio", 1, 31, t("gastos.dia_inicio"))))),
     ...seccion(t("gastos.gastos"), listaPartidas("gastos", "precio", t("gastos.vacio"), t("gastos.anadir"),
       (p) => desplegable(p, "periodicidad", pares(O.periodicidades, "periodicidad."), t("gastos.periodicidad")),

@@ -41,14 +41,30 @@ ES = {
     "general.hoy": "Jornada",
     "general.inicio": "Hora de inicio",
     "general.inicio_pista": "Se puede corregir en cualquier momento. Los descansos se conservan.",
-    "general.duracion": "Trabajo efectivo",
-    "general.duracion_pista": "Horas y minutos, sin contar los descansos.",
+    "general.duracion": "Horas de trabajo de hoy",
+    "general.duracion_pista": "Sin contar los descansos. Si las cambias, valen solo para hoy.",
+    "general.horario": "Horario",
+    "general.horario_dias": "Horas de cada día",
+    "general.horario_pista": "Sin contar los descansos. Un día vacío es que no trabajas: BarraJ no empieza sola.",
+    "general.copiar_lunes": "Copiar el lunes de martes a viernes",
+    "general.excepciones": "Horas de otra fecha",
+    "general.excepciones_pista": (
+        "Para dejar puestos antes los días distintos, como 24/12 con 5:00. Sin horas, es un "
+        "festivo. Se borran solas a los dos meses."
+    ),
+    "general.excepcion_fecha": "Fecha",
+    "general.excepcion_horas": "Horas",
+    "general.excepcion_festivo": "festivo",
+    "general.excepcion_anadir": "Añadir fecha",
+    "general.excepcion_quitar": "Quitar",
     "general.avance": "Avance de la barra",
     "general.ritmo": "Ritmo",
     "general.ritmo_pista": "Equilibrado va lento al principio y rápido al final, que es como se siente el día.",
     "general.avance_real": "Real",
     "general.avance_curva": "Equilibrado",
     "general.intensidad": "Intensidad",
+    "curva.auto": "Automática",
+    "general.intensidad_pista": "La automática depende de las horas de cada día.",
     "curva.Lineal": "Lineal",
     "curva.Suave": "Suave",
     "curva.Media": "Media",
@@ -287,9 +303,10 @@ ES = {
     "gastos.sale_a": "Este periodo sale a {por_hora} la hora.",
     "gastos.horario": "Horario",
     "gastos.horario_pista": (
-        "Horas de trabajo de cada día. Los días que no uses BarraJ se completan con él: "
-        "cuentan como ganados, pero no pagan gastos."
+        "Es el de General. Los días que no uses BarraJ se completan con él: cuentan como "
+        "ganados, pero no pagan gastos."
     ),
+    "gastos.horario_cambiar": "Cambiar en General",
     "dia.0": "Lun",
     "dia.1": "Mar",
     "dia.2": "Mié",
@@ -349,18 +366,20 @@ ES = {
 
     # ------------------------------------------------------------ pie y errores
     "pie.recordar": "Recordar para los próximos días",
-    "pie.recordar_pista": "Si no, los cambios valen solo para hoy. Mis gastos se guarda siempre.",
+    "pie.recordar_pista": "Si no, los cambios valen solo para hoy. El horario y Mis gastos se guardan siempre.",
     "pie.guardar": "Guardar",
     "pie.empezar": "Empezar jornada",
     "error.inicio": "Hora de inicio no válida. Usa 9 o 9:30.",
     "error.duracion": "Duración no válida. Usa 8 o 8:30.",
+    "error.fecha": "Fecha no válida: «{valor}». Usa 24/12 o 24/12/2026.",
+    "error.fecha_repetida": "La fecha {valor} está dos veces.",
     "error.hito": "Hito no válido: «{valor}». Usa 25 para % o 0:30 para tiempos.",
     "error.hito_vacio": "vacío",
     "error.imagen": "No encuentro la imagen de la celebración.",
     "error.emojis": "Escribe al menos un emoji propio.",
     "error.importe": "Importe no válido: «{valor}». Usa 12 o 12,50.",
     "error.sueldo": "Escribe tu sueldo para poder calcular.",
-    "error.horario": "Escribe las horas de algún día de la semana.",
+    "error.horario": "Mis gastos necesita las horas de algún día de la semana.",
     "error.sin_nombre": "A un gasto o meta le falta el nombre.",
     "error.ventana": (
         "No he podido abrir la ventana de ajustes.\n\n"
@@ -394,6 +413,8 @@ ES = {
     "bandeja.cambiar_modo": "Cambiar modo",
     "bandeja.configurar": "Configurar",
     "bandeja.gastos": "Mis gastos",
+    "bandeja.hoy_trabajo": "Hoy trabajo…",
+    "bandeja.otra_duracion": "Otra…",
     "bandeja.dado": "🎲 Otros colores para hoy",
     "bandeja.guardar_colores": "Guardar estos colores en favoritos",
     "bandeja.probar_celebracion": "Probar celebración",
@@ -418,6 +439,11 @@ ES = {
     "aviso.empezada": (
         "Jornada empezada a las {hora}. Si no es correcto, cámbialo en Configurar, "
         "en el icono de la bandeja."
+    ),
+    "aviso.duracion_hoy": "Hoy trabajas {duracion}. Sales a las {salida}.",
+    "aviso.horario_unico": (
+        "Mis gastos usa ahora el horario de General, el mismo que la barra. Lo que ganas por "
+        "hora puede haber cambiado: míralo en Configurar."
     ),
     "aviso.sin_inicio_windows": "No he podido cambiar el inicio con Windows.",
     "aviso.favorito": "Guardado en favoritos 🎨",

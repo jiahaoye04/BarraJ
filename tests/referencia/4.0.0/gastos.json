@@ -1,0 +1,44 @@
+{
+ "version": 1,
+ "activo": true,
+ "avisos": true,
+ "sueldo": {
+  "tipo": "periodo",
+  "por_hora": 0,
+  "neto": 176000
+ },
+ "horario": [
+  510,
+  510,
+  510,
+  510,
+  360,
+  0,
+  0
+ ],
+ "dia_inicio": 1,
+ "gastos": [
+  {
+   "id": "g1",
+   "nombre": "Gimnasio",
+   "precio": 3000,
+   "periodicidad": "mensual"
+  },
+  {
+   "id": "g2",
+   "nombre": "Seguro",
+   "precio": 24000,
+   "periodicidad": "anual"
+  }
+ ],
+ "metas": [
+  {
+   "id": "m1",
+   "nombre": "Cascos",
+   "importe": 12000,
+   "fecha": "2026-08"
+  }
+ ],
+ "parte_libre": 25,
+ "reparto": "igual"
+}

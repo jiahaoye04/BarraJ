@@ -1,0 +1,88 @@
+{
+ "duracion_min": 480,
+ "progreso": "curva",
+ "curva": "Media",
+ "al_completar": "extra",
+ "color_extra": "#d29922",
+ "inactividad": true,
+ "inactividad_min": 10,
+ "empezar_sola": true,
+ "visibilidad": "asomar",
+ "asomar_cada_min": 15,
+ "asomar_seg": 5,
+ "altura": 6,
+ "marcas_hora": true,
+ "monitor_modo": "cadena",
+ "monitor_fijo": null,
+ "monitores_cadena": [
+  {
+   "nombre": "\\\\.\\DISPLAY1",
+   "ancho": 1920,
+   "alto": 1080
+  }
+ ],
+ "estilo_trabajo": {
+  "tipo": "movimiento",
+  "colores": [
+   "#ff7a18",
+   "#af002d",
+   "#319197"
+  ]
+ },
+ "estilo_descanso": {
+  "tipo": "plano",
+  "colores": [
+   "#2ea043",
+   "#56d4dd"
+  ]
+ },
+ "origen_color": "favoritos",
+ "favoritos": [
+  {
+   "esquema": "dividido",
+   "tono": 205,
+   "n": 3,
+   "luz": 0.5,
+   "croma": 0.155
+  }
+ ],
+ "brillo": true,
+ "brillo_modo": "minutos",
+ "saltos": true,
+ "preaviso_s": 2,
+ "recta_final_min": 10,
+ "aviso_posicion": "cursor",
+ "aviso_segundos": 0,
+ "brillo_px_min": 20,
+ "brillo_px_max": 20,
+ "brillo_min_min": 5,
+ "brillo_min_max": 5,
+ "tema_app": "sakura",
+ "tema_propio": {
+  "base": "oscuro",
+  "acento": "#a371f7",
+  "tinte": "#a371f7"
+ },
+ "burbuja_color": "tema",
+ "burbuja_fondo": "#2f81f7",
+ "tema_barra": "app",
+ "atenuacion": 15,
+ "avisos": true,
+ "hitos": [
+  {
+   "tipo": "restante",
+   "valor": "1:00",
+   "mensaje": "Una hora | Sales a las {salida}"
+  }
+ ],
+ "no_molestar": true,
+ "descanso_largo": true,
+ "descanso_largo_min": 20,
+ "descanso_largo_msg": "Llevas {descanso} de descanso. ¿Volvemos?",
+ "celebracion": "texto",
+ "emojis_propios": "🍕🎮☕🚀",
+ "imagen_ruta": "",
+ "texto_celebracion": "¡A casa! 🎉",
+ "segundos_celebracion": 10,
+ "version": 3
+}
