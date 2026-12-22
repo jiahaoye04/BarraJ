@@ -9,6 +9,7 @@ import winreg
 from ctypes import wintypes
 from datetime import datetime
 
+from .desarrollo import nombre as nombre_propio
 from .monitores import Monitor
 
 user32 = ctypes.windll.user32
@@ -257,8 +258,9 @@ def segundos_inactivo() -> float:
 _MUTEX: list[int] = []              # se sueltan solos al acabar el proceso
 
 
-def es_unica_instancia(nombre: str = "Local\\BarraJ_instancia_unica") -> bool:
+def es_unica_instancia(nombre: str = "") -> bool:
     """Crea un mutex con nombre; si ya existía, hay otra instancia abierta."""
+    nombre = nombre or nombre_propio("Local\\BarraJ_instancia_unica")
     ctypes.set_last_error(0)
     _MUTEX.append(kernel32.CreateMutexW(None, False, nombre))
     return ctypes.get_last_error() != ERROR_ALREADY_EXISTS
@@ -318,9 +320,11 @@ class Llamada:
     abierta, que puede estar esperando en la bandeja sin nada a la vista.
     """
 
-    def __init__(self, nombre: str = "Local\\BarraJ_llamada") -> None:
+    def __init__(self) -> None:
         # Se rearma solo (bManualReset = False): cada llamada se ve una vez.
-        self._evento = kernel32.CreateEventW(None, False, False, nombre)
+        self._evento = kernel32.CreateEventW(
+            None, False, False, nombre_propio("Local\\BarraJ_llamada")
+        )
 
     def llamar(self) -> None:
         kernel32.SetEvent(self._evento)

@@ -63,7 +63,10 @@ INACTIVO_MIRAR_S = 30               # sin tocar nada este rato, se mira si hay u
 
 
 class BarraJ:
-    def __init__(self, con_windows: bool = False, llamada: winapi.Llamada | None = None) -> None:
+    def __init__(
+        self, con_windows: bool = False, llamada: winapi.Llamada | None = None, reloj=datetime.now,
+    ) -> None:
+        self.ahora = reloj
         self.root = tk.Tk()
         self.root.withdraw()
 
@@ -83,7 +86,7 @@ class BarraJ:
         # En espera: sin jornada y sin barra, solo el icono, hasta el día nuevo
         self.en_espera = False
         self._dia_cerrado: date | None = None   # None = se puede empezar ya
-        self._ultima_actividad = datetime.now()
+        self._ultima_actividad = self.ahora()
         self._llamada = llamada
 
         self.tema_ui = tema_efectivo_app(self.cfg)
@@ -271,7 +274,7 @@ class BarraJ:
 
     # ---------------------------------------------------------------- estado
     def _cargar_estado(self) -> bool:
-        leido = estado.cargar(self.preferencias, datetime.now().date())
+        leido = estado.cargar(self.preferencias, self.ahora().date())
         if leido is None:
             return False
         if leido[0].cerrada:
@@ -304,7 +307,7 @@ class BarraJ:
             return False
         self._dialogo_abierto = True
         empezar = self.jornada.inicio is not None or pagina != "gastos"
-        hora = self.jornada.inicio or hora or datetime.now()
+        hora = self.jornada.inicio or hora or self.ahora()
         con_windows = inicio_windows.activado()
         previa, azar_previo = copy.deepcopy(self.cfg), self.jornada.azar
         self._resolver_curva()
@@ -357,7 +360,7 @@ class BarraJ:
         self.jornada.azar = aceptado["azar"]
         # Al corregir una jornada que empezó ayer, la hora es de ayer.
         h, m = parsear_hhmm(aceptado["inicio"])
-        dia = self.jornada.inicio or datetime.now()
+        dia = self.jornada.inicio or self.ahora()
         return self._empezar_jornada(dia.replace(hour=h, minute=m, second=0, microsecond=0))
 
     def _empezar_jornada(self, inicio: datetime) -> bool:
@@ -370,7 +373,7 @@ class BarraJ:
     # ------------------------------------------------------------- Mis gastos
     def _dia_de_cuentas(self) -> date:
         """Una jornada que pasa de medianoche cuenta en el día en que empezó."""
-        return (self.jornada.inicio or datetime.now()).date()
+        return (self.jornada.inicio or self.ahora()).date()
 
     def _guardar_cuentas(self) -> None:
         self._cuentas_guardadas = time.monotonic()
@@ -435,7 +438,7 @@ class BarraJ:
             self.root.after(0, self._empezar_dia)
 
     def _empezar_dia(self) -> None:
-        hora = tiempo.hora_de_empezar(datetime.now(), winapi.hora_inicio_sesion())
+        hora = tiempo.hora_de_empezar(self.ahora(), winapi.hora_inicio_sesion())
         if not self.cfg["empezar_sola"]:
             self.pedir_configuracion(hora)
             return
@@ -652,13 +655,13 @@ class BarraJ:
 
     # -------------------------------------------------------------- progreso
     def _trabajo_restante(self) -> float:
-        return self.objetivo - self.jornada.trabajado(datetime.now())
+        return self.objetivo - self.jornada.trabajado(self.ahora())
 
     def _recalcular(self) -> None:
         """Segmentos de color, punta y marcas. Se llama una vez por segundo."""
         if self.jornada.inicio is None:
             return
-        ahora = datetime.now()
+        ahora = self.ahora()
         objetivo = self.objetivo
         trabajado = self.jornada.trabajado(ahora)
         self.progreso_real = max(0.0, min(1.0, trabajado / objetivo)) if objetivo else 0.0
@@ -899,7 +902,7 @@ class BarraJ:
     # ----------------------------------------------------------------- lógica
     def _bucle_logica(self) -> None:
         try:
-            ahora = datetime.now()
+            ahora = self.ahora()
             self._recargar_preferencias()
             self._actualizar_temas()
             self._vigilar_monitores()
@@ -1008,12 +1011,12 @@ class BarraJ:
         variantes = [v.strip() for v in mensaje.split("|") if v.strip()]
         texto = random.choice(variantes) if variantes else ""
         if self.jornada.inicio is not None:
-            for clave, valor in self.jornada.datos(datetime.now(), self.objetivo).items():
+            for clave, valor in self.jornada.datos(self.ahora(), self.objetivo).items():
                 texto = texto.replace("{" + clave + "}", valor)
         return texto
 
     def _hito_cumplido(self, hito: dict) -> bool:
-        return tiempo.hito_cumplido(hito, self.jornada.trabajado(datetime.now()), self.objetivo)
+        return tiempo.hito_cumplido(hito, self.jornada.trabajado(self.ahora()), self.objetivo)
 
     def _sincronizar_hitos(self) -> None:
         """Marca como vistos, sin avisar, los hitos que ya habían pasado."""
@@ -1056,7 +1059,7 @@ class BarraJ:
         if not self.diagnostico_activo:
             return
         try:
-            linea = {"hora": datetime.now().isoformat(timespec="seconds"),
+            linea = {"hora": self.ahora().isoformat(timespec="seconds"),
                      "version": VERSION, "evento": evento, **datos}
             with open(rutas.diagnostico_log(), "a", encoding="utf-8") as f:
                 f.write(json.dumps(linea, ensure_ascii=False) + "\n")
@@ -1104,7 +1107,7 @@ class BarraJ:
         self.etiqueta.configure(bg=t["tooltip_fondo"], fg=t["tooltip_texto"])
 
     def _texto_tooltip(self) -> str:
-        texto = self.jornada.texto_tooltip(datetime.now(), self.objetivo)
+        texto = self.jornada.texto_tooltip(self.ahora(), self.objetivo)
         if self.cuentas.activo and self.cuentas.estado["periodo"]:
             pagando = self.cuentas.ahora_pagando()
             if pagando:
@@ -1114,7 +1117,7 @@ class BarraJ:
         return texto
 
     def _resumen_jornada(self) -> str:
-        return self.jornada.resumen(datetime.now())
+        return self.jornada.resumen(self.ahora())
 
     # ------------------------------------------------------------------ hover
     def _bucle_hover(self) -> None:
@@ -1245,7 +1248,7 @@ class BarraJ:
                     self.terminar()
                 self.jornada.cerrada = True
                 self._guardar_estado()
-                self._esperar_dia_nuevo(datetime.now().date())
+                self._esperar_dia_nuevo(self.ahora().date())
             else:
                 self._recalcular()
                 self._despertar_render()
@@ -1265,7 +1268,7 @@ class BarraJ:
     def alternar_modo(self) -> None:
         if self.en_espera:
             return
-        self.jornada.alternar_modo(datetime.now())
+        self.jornada.alternar_modo(self.ahora())
         self._guardar_estado()
         self._recalcular()
         self._despertar_render()

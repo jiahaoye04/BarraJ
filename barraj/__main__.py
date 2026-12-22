@@ -10,7 +10,7 @@ def main() -> None:
         ventana.main()
         return
 
-    from . import inicio_windows, migracion, winapi
+    from . import desarrollo, inicio_windows, migracion, winapi
     from .textos import tx
     from .version import NOMBRE_APP
 
@@ -31,7 +31,9 @@ def main() -> None:
 
     # Una 2.x abierta seguiría escribiendo en la carpeta antigua. Guarda su
     # estado con cada cambio, así que cerrarla no pierde nada del día.
-    if not winapi.cerrar_version_antigua(migracion.MUTEX_ANTIGUO, migracion.GUION_ANTIGUO):
+    if not desarrollo.prueba() and not winapi.cerrar_version_antigua(
+        migracion.MUTEX_ANTIGUO, migracion.GUION_ANTIGUO
+    ):
         winapi.mensaje_error(NOMBRE_APP, tx("arranque.version_antigua"))
         sys.exit(1)
     migracion.migrar()
@@ -40,7 +42,7 @@ def main() -> None:
     winapi.activar_dpi_por_monitor()    # antes de crear cualquier ventana
 
     from .barra import BarraJ
-    BarraJ(con_windows, llamada).ejecutar()
+    BarraJ(con_windows, llamada, desarrollo.reloj()).ejecutar()
 
 
 if __name__ == "__main__":
