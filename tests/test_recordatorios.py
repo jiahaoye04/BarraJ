@@ -222,9 +222,9 @@ class Ficheros(ConCarpeta):
     def test_recarga_en_caliente(self):
         self.escribir({"recordatorios": [uno()]})
         a = rec.AgendaGuardada()
-        self.escribir({"recordatorios": [uno(nombre="Otra cosa", repite="diario")]})
+        self.escribir({"recordatorios": [uno(nombre="Otra cosa distinta", repite="diario")]})
         self.assertTrue(a.recargar(h(17)))
-        self.assertEqual(a.datos["recordatorios"][0]["nombre"], "Otra cosa")
+        self.assertEqual(a.datos["recordatorios"][0]["nombre"], "Otra cosa distinta")
         # Puesto a las 17:00, tras un reinicio no reclama el de las 13:00
         self.assertEqual(avisos(rec.AgendaGuardada(), h(17, 5)), ([], []))
         self.escribir('{"recordatorios": [')

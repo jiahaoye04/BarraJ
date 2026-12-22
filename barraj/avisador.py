@@ -144,6 +144,7 @@ class Avisador:
 
     def _mirar(self, ahora) -> None:
         antes = self.agenda.estado_a_json()["citas"]
+        primera = self.agenda.estado["mirado"] is None and bool(self.agenda.datos["recordatorios"])
         ventanas, perdidas = self.agenda.avanzar(ahora)
         for cita in ventanas:
             self._abrir(cita)
@@ -155,7 +156,7 @@ class Avisador:
             self._quitar_las_que_no_estan()
         if self.agenda.limpiar(ahora, self.ventanas):
             self.app.comprobar_guardado(self.agenda.guardar_datos())
-        if self.agenda.estado_a_json()["citas"] != antes:
+        if primera or self.agenda.estado_a_json()["citas"] != antes:
             self.app.comprobar_guardado(self.agenda.guardar_estado())
         self._actualizar(ahora)
 
