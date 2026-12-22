@@ -243,7 +243,7 @@ function paginaGeneral() {
   const copiarLunes = () => { for (let i = 1; i < 5; i++) { F.horario[i] = dias[i].value = dias[0].value; dias[i].classList.remove("mal"); } cambio(); };
   return [
     ...(!D.empezar ? [] : seccion(t("general.hoy"), tarjeta(
-      fila(t("general.inicio"), t("general.inicio_pista"), texto(F, "inicio", { className: "corto", "data-campo": "inicio", "aria-label": t("general.inicio") })),
+      fila(t("general.inicio"), D.margen ? t("general.inicio_margen", D) : t("general.inicio_pista"), texto(F, "inicio", { className: "corto", "data-campo": "inicio", "aria-label": t("general.inicio") })),
       fila(t("general.duracion"), t("general.duracion_pista"), campoHoy())))),
     ...seccion(t("general.horario"), tarjeta(
       bloque(t("general.horario_dias"), h("div", { className: "pista", style: { "margin-bottom": "9px" } }, t("general.horario_pista")),
@@ -260,7 +260,8 @@ function paginaGeneral() {
       mostrarSi(sub(t("general.descanso_auto_tras"), null, numero(C, "inactividad_min", 1, 240, t("general.descanso_auto_tras"), t("comun.min"))), () => C.inactividad))),
     ...seccion(t("general.arranque"), tarjeta(
       activo(F, "con_windows", t("general.con_windows"), t("general.arranque_pista")),
-      mostrarSi(activo(C, "empezar_sola", t("general.empezar_sola"), t("general.empezar_sola_pista")), () => F.con_windows))),
+      mostrarSi(activo(C, "empezar_sola", t("general.empezar_sola"), t("general.empezar_sola_pista")), () => F.con_windows),
+      fila(t("general.margen"), t("general.margen_pista"), numero(C, "margen_min", 0, O.margen_max, t("general.margen"), t("comun.min"))))),
   ];
 }
 

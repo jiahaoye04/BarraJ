@@ -39,16 +39,18 @@ class NoValido(ValueError):
 def datos_iniciales(
     cfg: dict, azar: dict | None, inicio: str, con_windows: bool, monitores: list[Monitor],
     cuentas: gastos.Cuentas, pagina: str, empezar: bool, duracion: int | None, hoy: date,
+    margen: int = 0,
 ) -> dict:
     """
     Lo primero que manda la barra a la ventana, listo para JSON. `duracion` es la de la
-    jornada en curso (None si no la hay) y `hoy`, el día en que empezó.
+    jornada en curso (None si no la hay); `hoy`, el día en que empezó, y `margen`, los
+    minutos ya restados a la hora que se propone.
     """
     propuesta = horario.duracion_propuesta(cfg, hoy)
     return {
         "tipo": "datos", "pagina": pagina, "hoy": hoy.isoformat(),
         "empezar": empezar,                 # guardar empieza la jornada (o corrige la de hoy)
-        "en_curso": duracion is not None,
+        "en_curso": duracion is not None, "margen": margen,
         "formulario": {
             "inicio": inicio, "duracion": tiempo.formatear_hhmm(duracion or propuesta),
             "solo_hoy": duracion not in (None, propuesta),      # si no, la que diga el horario
@@ -83,7 +85,7 @@ def opciones() -> dict:
         "paletas": temas.PALETAS,
         "altura": [config.ALTURA_MIN, config.ALTURA_MAX],
         "colores": [config.COLORES_MIN, config.COLORES_MAX],
-        "favoritos_max": config.FAVORITOS_MAX,
+        "favoritos_max": config.FAVORITOS_MAX, "margen_max": config.MARGEN_MAX,
         "fabrica": {k: v for k, v in config.config_por_defecto().items()
                     if k in ("estilo_trabajo", "estilo_descanso", "color_extra")},
         "periodicidades": gastos.PERIODICIDADES, "sueldos": gastos.TIPOS_SUELDO,

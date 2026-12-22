@@ -49,7 +49,8 @@ HITOS_DEF = [
 ]
 
 # Solo tienen sentido para otros días: se recuerdan siempre, aunque lo demás sea «solo hoy»
-PERMANENTES = ("horario", "excepciones", "empezar_sola", "favoritos")
+PERMANENTES = ("horario", "excepciones", "empezar_sola", "margen_min", "favoritos")
+MARGEN_MAX = 60                     # min desde que se ficha hasta estar en el PC
 
 # Avance por saltos: preaviso y aparición
 PREAVISO_DEF = 2                    # s con la cabeza encendida antes de saltar
@@ -68,6 +69,7 @@ def config_por_defecto() -> dict:
         "inactividad": False,
         "inactividad_min": 10,
         "empezar_sola": False,
+        "margen_min": 0,
         "visibilidad": "siempre",
         "asomar_cada_min": 15,
         "asomar_seg": 5,
@@ -207,6 +209,7 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     c["inactividad"] = bool(d.get("inactividad", base["inactividad"]))
     c["inactividad_min"] = entero(d.get("inactividad_min"), 1, 240, base["inactividad_min"])
     c["empezar_sola"] = bool(d.get("empezar_sola", base["empezar_sola"]))
+    c["margen_min"] = entero(d.get("margen_min"), 0, MARGEN_MAX, base["margen_min"])
     c["visibilidad"] = _opcion(d.get("visibilidad"), VISIBILIDADES, base["visibilidad"])
     c["asomar_cada_min"] = entero(d.get("asomar_cada_min"), 1, 240, base["asomar_cada_min"])
     c["asomar_seg"] = entero(d.get("asomar_seg"), 1, 120, base["asomar_seg"])

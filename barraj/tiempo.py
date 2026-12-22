@@ -205,3 +205,8 @@ def hora_de_empezar(ahora: datetime, sesion: datetime | None) -> datetime:
     if sesion and timedelta(0) <= ahora - sesion <= MARGEN_SESION and sesion.date() == ahora.date():
         ahora = sesion
     return ahora.replace(second=0, microsecond=0)
+
+
+def con_margen(hora: datetime, minutos: int) -> datetime:
+    """La hora de fichar: un rato antes de estar en el PC, pero nunca el día anterior."""
+    return max(hora - timedelta(minutes=minutos), hora.replace(hour=0, minute=0, second=0, microsecond=0))

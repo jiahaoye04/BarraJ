@@ -41,6 +41,7 @@ ES = {
     "general.hoy": "Jornada",
     "general.inicio": "Hora de inicio",
     "general.inicio_pista": "Se puede corregir en cualquier momento. Los descansos se conservan.",
+    "general.inicio_margen": "Ya con {margen} min de margen de fichaje. Se puede corregir en cualquier momento.",
     "general.duracion": "Horas de trabajo de hoy",
     "general.duracion_pista": "Sin contar los descansos. Si las cambias, valen solo para hoy.",
     "general.horario": "Horario",
@@ -85,7 +86,16 @@ ES = {
     "general.con_windows": "Iniciar con Windows",
     "general.arranque_pista": "Al acabar la jornada, BarraJ espera en la bandeja al día siguiente.",
     "general.empezar_sola": "Empezar sola",
-    "general.empezar_sola_pista": "Con la hora de encendido, sin preguntar. También al reanudar el equipo otro día.",
+    "general.empezar_sola_pista": (
+        "Los días con horas, con la hora de encendido y sin preguntar. También al reanudar el "
+        "equipo otro día."
+    ),
+
+    "general.margen": "Margen de fichaje",
+    "general.margen_pista": (
+        "Minutos desde que fichas hasta que estás en el PC. Se restan de la hora de inicio "
+        "al empezar la jornada."
+    ),
 
     # -------------------------------------------------------------- Monitores
     "monitores.donde": "Dónde se ve la barra",
@@ -437,9 +447,10 @@ ES = {
     "resumen.trabajado": "Has trabajado {trabajado}",
     "resumen.descanso": "  ·  descanso {descanso}",
     "aviso.empezada": (
-        "Jornada empezada a las {hora}. Si no es correcto, cámbialo en Configurar, "
+        "Jornada empezada a las {hora}{margen}. Si no es correcto, cámbialo en Configurar, "
         "en el icono de la bandeja."
     ),
+    "aviso.empezada_margen": ", con {margen} min de margen",
     "aviso.duracion_hoy": "Hoy trabajas {duracion}. Sales a las {salida}.",
     "aviso.horario_unico": (
         "Mis gastos usa ahora el horario de General, el mismo que la barra. Lo que ganas por "

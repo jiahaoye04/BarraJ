@@ -311,7 +311,11 @@ class BarraJ:
             return False
         self._dialogo_abierto = True
         empezar = self.jornada.inicio is not None or pagina != "gastos"
-        hora = self.jornada.inicio or hora or self.ahora()
+        margen = 0
+        if self.jornada.inicio:
+            hora = self.jornada.inicio
+        else:
+            hora, margen = self._con_margen(hora or self.ahora())
         con_windows = inicio_windows.activado()
         previa, azar_previo = copy.deepcopy(self.cfg), self.jornada.azar
         try:
@@ -320,6 +324,7 @@ class BarraJ:
                 datos_iniciales(
                     self.cfg, azar_previo, hora.strftime("%H:%M"), con_windows, self.monitores,
                     self.cuentas, pagina, empezar, self.jornada.duracion_min, self._dia_de_cuentas(),
+                    margen,
                 ),
                 {
                     "previsualizar": lambda m: self._previsualizar(m["visual"]),
@@ -474,8 +479,15 @@ class BarraJ:
         if not self.cfg["empezar_sola"]:
             self.pedir_configuracion(hora)
             return
+        hora, margen = self._con_margen(hora)
         self._empezar_jornada(hora)
-        self._avisar(tx("aviso.empezada", hora=hora.strftime("%H:%M")))
+        texto = tx("aviso.empezada_margen", margen=margen) if margen else ""
+        self._avisar(tx("aviso.empezada", hora=f"{hora.hour}:{hora:%M}", margen=texto))
+
+    def _con_margen(self, hora: datetime) -> tuple[datetime, int]:
+        """(hora de fichar, minutos que se han restado). Solo al empezar una jornada."""
+        fichaje = tiempo.con_margen(hora, self.cfg["margen_min"])
+        return fichaje, int((hora - fichaje).total_seconds() // 60)
 
     def _jornada_cambiada(self) -> None:
         """Tras cambiar la configuración del día: la aplica y la guarda."""
