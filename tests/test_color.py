@@ -124,7 +124,8 @@ class Azar(unittest.TestCase):
 
     def test_quinientas_jornadas_por_fondo(self):
         for fondo in ("#1c1c1c", "#cfcfcf", "#e5e5e5"):
-            r, sextantes, esquemas = random.Random(31), Counter(), Counter()
+            r, tramos, esquemas = random.Random(31), Counter(), Counter()
+            seguidos = Counter()
             luz_minima = 0.72 if fondo == "#1c1c1c" else 0.58
             for _ in range(500):
                 a = azar._nuevos(fondo, r)
@@ -136,10 +137,13 @@ class Azar(unittest.TestCase):
                 esquema = a["receta"]["esquema"]
                 if esquema != "acento":
                     self.assertLess(arco({"colores": a["trabajo"], "reparto": a["reparto"]}), 90)
-                sextantes[a["receta"]["tono"] // 60] += 1
+                tono = a["receta"]["tono"]
+                tramos[next(t for t in azar.TRAMOS_TONO if t[0] <= tono <= t[1])] += 1
+                seguidos[tono // 5] += 1
                 esquemas[esquema] += 1
-            self.assertGreater(min(sextantes[i] for i in range(6)), 25, (fondo, sextantes))
-            self.assertLess(max(sextantes.values()), 125, (fondo, sextantes))
+            self.assertGreater(min(tramos[t] for t in azar.TRAMOS_TONO), 40, (fondo, tramos))
+            self.assertLess(max(tramos.values()), 125, (fondo, tramos))
+            self.assertLess(max(seguidos.values()), 40, (fondo, seguidos))      # ningún tono se repite
             self.assertGreater(min(esquemas[e] for e in azar.ESQUEMAS), 80, (fondo, esquemas))
 
     def test_en_todos_los_temas(self):

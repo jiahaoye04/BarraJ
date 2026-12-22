@@ -22,9 +22,13 @@ CONTRASTE_BARRA = 1.8               # con la parte vacía de la barra
 CROMA_MINIMO = 0.085                # apagado: se pide más, pero hay tonos (cian oscuro) en los que no cabe
 TONOS_MARRONES = (30, 118)          # naranjas y amarillos: con poca luz son marrones
 
+# De dónde sale el tono de una receta: su color más oscuro nunca cae en los marrones. Con
+# seis sextantes iguales, el de 60 a 120 solo daba el mismo oliva, uno de cada diez días.
+TRAMOS_TONO = ((0, 30), (118, 150), (150, 205), (205, 255), (255, 305), (305, 360))
+
 MUESTRAS = 13
 MUESTRAS_MEZCLA = 41                # más, porque un cruce puede ser estrecho
-INTENTOS = 40                       # con cada sextante de tono o cada favorito
+INTENTOS = 40                       # con cada tramo de tono o cada favorito
 
 
 def _oscuro(fondo: str) -> bool:
@@ -37,13 +41,11 @@ def _rango_luz(fondo: str) -> tuple[float, float]:
 
 
 # ------------------------------------------------------------------- recetas
-def nueva_receta(azar: random.Random, sextante: int | None = None) -> dict:
+def nueva_receta(azar: random.Random, tramo: tuple[int, int] | None = None) -> dict:
     esquema = azar.choice(list(ESQUEMAS))
-    if sextante is None:
-        sextante = azar.randrange(6)
     return {
         "esquema": esquema,
-        "tono": round(sextante * 60 + azar.uniform(0, 59.9), 1),
+        "tono": round(azar.uniform(*(tramo or azar.choice(TRAMOS_TONO))), 1),
         "giro": azar.choice((-1, 1)) * round(azar.uniform(*ESQUEMAS[esquema])),
         "croma": round(azar.uniform(*CROMA), 3),
     }
@@ -241,10 +243,10 @@ def _de_favoritos(fondo: str, favoritos, azar: random.Random) -> dict | None:
 
 
 def _nuevos(fondo: str, azar: random.Random) -> dict | None:
-    """Se sortea un sextante de tono y se insiste en él: si no, ganarían los tonos fáciles."""
-    for sextante in azar.sample(range(6), 6):
+    """Se sortea un tramo de tono y se insiste en él: si no, ganarían los tonos fáciles."""
+    for tramo in azar.sample(TRAMOS_TONO, len(TRAMOS_TONO)):
         for _ in range(INTENTOS):
-            receta = nueva_receta(azar, sextante)
+            receta = nueva_receta(azar, tramo)
             hoy = _probar(receta, receta, fondo, azar, exigente=True)
             if hoy:
                 return hoy
