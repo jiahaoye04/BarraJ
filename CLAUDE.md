@@ -5,32 +5,36 @@ franja fina sobre la barra de tareas que se llena durante el día, con modos
 trabajo/descanso, avisos, saltos y celebraciones. Se desarrolla como un
 producto real, con versiones, notas de parche y documentación cuidada.
 
-El plan de trabajo está en **[`docs/HOJA_DE_RUTA.md`](docs/HOJA_DE_RUTA.md)**.
-Léelo entero antes de empezar cualquier versión.
+Si existe un `docs/PLAN_X.Y.md` para la versión en curso, **léelo entero antes
+de empezar**: manda sobre este fichero en lo que contradiga. Las decisiones de
+la 3.0 a la 4.0 y las ideas pendientes están en
+[`docs/HOJA_DE_RUTA.md`](docs/HOJA_DE_RUTA.md).
 
 ---
 
 ## Forma de trabajar
 
-1. **Antes de escribir código**, comprueba que tienes todos los detalles. Si
-   falta algo o algo es ambiguo, pregunta. Cuando lo tengas todo, resume lo
-   que vas a hacer y **pide el visto bueno**. No programes sin él.
+1. **Con un plan de versión**, trabaja con autonomía: si algo es ambiguo y el
+   plan no dice que preguntes, decide lo más razonable, **apúntalo como
+   supuesto** y sigue. Los supuestos se listan al entregar. **Sin plan**,
+   comprueba que tienes todos los detalles, resume lo que vas a hacer y pide
+   el visto bueno antes de escribir código.
 2. Las ideas del autor son eso, ideas, no reglas cerradas, y los números que
    da son orientativos: se calibran al probar. Si ves un fallo o una mejora en
    algo ya decidido, dilo sin reparos.
 3. Se prefieren las soluciones **automáticas**, que no piden nada al usuario,
    frente a atajos de teclado o pasos manuales.
-4. Una versión por rama y por PR. **No fusiones**: el autor revisa, fusiona y
-   publica la release.
-5. Trabaja por partes pequeñas y comprobables. Si una versión es grande,
-   propón primero cómo trocearla.
-6. Responde en castellano de España.
+4. Una versión por rama y por PR. Solo se fusiona y se publica la release si
+   el plan de la versión lo dice; si no, lo hace el autor.
+5. Trabaja por partes pequeñas y comprobables, con un commit por parte.
+6. **Nunca** se tocan los datos reales del autor (`%APPDATA%\BarraJ\`) ni se
+   cierra su BarraJ para probar: usa una carpeta de datos temporal.
+7. Responde en castellano de España.
 
 ## Principios técnicos
 
-- **Pocas dependencias.** Hoy solo `pystray` y `pillow`. Desde la 4.0 se
-  añade `pywebview` (ver la hoja de ruta). Cualquier otra dependencia hay que
-  justificarla y pedirla antes.
+- **Pocas dependencias.** Solo `pystray`, `pillow` y `pywebview`. Cualquier
+  otra hay que justificarla y pedirla antes.
 - **API de Windows con `ctypes`**, sin `pywin32`.
 - **Nunca perder datos del usuario.** Todo cambio de formato de la
   configuración o del estado lleva migración automática desde el formato
@@ -57,6 +61,12 @@ Léelo entero antes de empezar cualquier versión.
 - La lógica que no dependa de Windows ni de Tk (tiempos, configuración,
   colores, gastos…) lleva pruebas con `unittest` de la biblioteca estándar en
   `tests/`. Se ejecutan con `python -m unittest`.
+- **El autor sigue usando el equipo mientras pruebas.** Las ventanas de
+  prueba se abren en un monitor secundario, nunca en el principal, y sin
+  robar el foco. Nada aparece junto al cursor (tooltips, menús, avisos) si el
+  cursor está en el monitor principal: no muevas el ratón real ni simules
+  clics del sistema; maneja la interfaz desde dentro. Si solo hay un monitor,
+  deja las pruebas con ventana para el final y apúntalas como no hechas.
 - En el PR, indica qué se ha probado de verdad y qué no.
 
 ## Versiones y Git
@@ -66,11 +76,11 @@ Léelo entero antes de empezar cualquier versión.
   **parche** si corrige.
 - La versión vive en una constante `VERSION` y se ve en Configurar y en el
   tooltip.
-- Rama `release/X.Y.Z`, un commit claro (o pocos) y un PR titulado
-  `BarraJ X.Y.Z · «Nombre»`.
+- Rama `release/X.Y.Z` y un PR titulado `BarraJ X.Y.Z · «Nombre»`.
 - **Autor de los commits: `jiahaoye04 <jiahaoye0427@gmail.com>`.** Comprueba
   `git config user.email` antes del primer commit.
-- Mensajes de commit en castellano.
+- Mensajes de commit en castellano: `X.Y.Z · Qué cambia`. Sin líneas
+  `Co-Authored-By`.
 
 ## Documentación de cada versión
 
@@ -87,8 +97,8 @@ Cada versión actualiza, con el estilo de las anteriores:
 - Desde la 3.0, el README y las notas de versión van también en inglés
   (`README.en.md`, `X.Y.Z.en.md`). El CHANGELOG y las notas técnicas, solo en
   castellano.
-- Al terminar, deja en la conversación el texto de la release (las notas con
-  enlaces absolutos a `blob/vX.Y.Z/…`), listo para pegar en GitHub.
+- El texto de la release son las notas, con enlaces absolutos a
+  `blob/vX.Y.Z/…`. Si no la publicas tú, déjalo en la conversación.
 - **Nada personal en el repo**, que es público: ni rutas del equipo del autor,
   ni modelos de monitor o ratón, ni importes reales. En los ejemplos se usan
   datos inventados.
