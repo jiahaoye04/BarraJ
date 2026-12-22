@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from unittest import mock
 
 from barraj import config, estado, gastos, horario as h, migracion, rutas
-from tests.test_estado import ConCarpeta
+from tests.test_estado import ConCarpeta, ocupado
 
 REFERENCIA = os.path.join(os.path.dirname(__file__), "referencia", "4.0.0")
 LUNES, VIERNES, SABADO = date(2026, 3, 9), date(2026, 3, 13), date(2026, 3, 14)
@@ -47,7 +47,7 @@ class Fechas(unittest.TestCase):
             ("24/12/2025", date(2025, 12, 24)), ("29/2", date(2028, 2, 29)),
         ):
             self.assertEqual(h.leer_fecha(texto, self.HOY), fecha, texto)
-        for malo in ("", "24", "31/2", "0/5", "24/13", "a/b", "1/2/3/4", "24/12/20266", "24/12/-5"):
+        for malo in ("", "24", "31/2", "0/5", "24/13", "a/b", "1/2/3/4", "24/12/20266", "24/12/-5", "1/1/99999999999", "99999999999/1"):
             with self.assertRaises(ValueError, msg=malo):
                 h.leer_fecha(malo, self.HOY)
 
@@ -72,6 +72,9 @@ class Configuracion(unittest.TestCase):
             self.assertEqual(config.normalizar_config({"horario": malo}, base)["horario"], [60] * 7, malo)
         c = config.normalizar_config({"excepciones": {"2026-12-25": 0, "ayer": 5, "2026-12-26": "x"}}, base)
         self.assertEqual(c["excepciones"], {"2026-12-25": 0})
+        a_mano = {"24/12/2026": "5:00", "2026-12-25": "", "24/12": 300, "26/12/2026": "25:00"}
+        c = config.normalizar_config({"excepciones": a_mano}, base)
+        self.assertEqual(c["excepciones"], {"2026-12-24": 300, "2026-12-25": 0})
         self.assertEqual(config.normalizar_config({"excepciones": 3}, base)["excepciones"], {"2026-12-24": 300})
 
     def test_una_duracion_de_antes_es_de_lunes_a_viernes(self):
@@ -150,7 +153,7 @@ class Desde40(ConCarpeta):
         p = migracion.cargar_preferencias()             # los viernes, 6:00
         jornada, dia = estado.cargar(p, VIERNES)
         self.assertEqual(jornada.duracion_min, 420)     # hoy se había puesto a mano 7:00
-        self.assertEqual((dia["altura"], dia["curva"], dia["horario"]), (8, "Media", p["horario"]))
+        self.assertEqual((dia["altura"], dia["curva"], dia["horario"]), (8, None, p["horario"]))        # Media, la de 7:00
         self.assertEqual(jornada.trabajado(datetime(2026, 3, 13, 12, 30)), 220 * 60)
         self.assertTrue(estado.guardar(jornada, dia))
         self.assertEqual(estado.cargar(p, VIERNES), (jornada, dia))
@@ -197,6 +200,42 @@ class Desde40(ConCarpeta):
                 antes = self.contenido()
                 migracion.cargar_preferencias()
                 self.assertEqual(self.contenido(), antes)
+
+    def test_queda_copia_de_las_preferencias_de_la_4_0(self):
+        migracion.cargar_preferencias()
+        self.assertEqual(self.leer("preferencias.4.0.json"), self.leer_original("preferencias.json"))
+        self.cambiar("preferencias.json", altura=3)     # se ha vuelto a la 4.0 y otra vez a la 4.1
+        migracion.cargar_preferencias()
+        self.assertEqual(self.leer("preferencias.4.0.json")["altura"], 3)
+        os.remove(os.path.join(self.carpeta, "preferencias.4.0.json"))
+        migracion.cargar_preferencias()                 # ya no hay nada que migrar
+        self.assertFalse(os.path.exists(os.path.join(self.carpeta, "preferencias.4.0.json")))
+
+    def test_sin_poder_copiarlas_no_se_pisan(self):
+        with mock.patch("barraj.config.shutil.copy2", side_effect=PermissionError):
+            p = migracion.cargar_preferencias()
+        self.assertEqual(self.leer("preferencias.json"), self.leer_original("preferencias.json"))
+        self.assertEqual(migracion.cargar_preferencias(), p)
+
+    def test_sin_haberlas_leido_no_hay_cambio_de_horario_que_contar(self):
+        self.cambiar("gastos.json", horario=[480] * 5 + [0, 0])
+        with open(rutas.preferencias(), "w", encoding="utf-8") as f:
+            f.write("{a medias")
+        self.assertFalse(migracion.cargar_preferencias()["aviso_horario"])
+        with ocupado("preferencias.json"):
+            self.assertFalse(migracion.cargar_preferencias()["aviso_horario"])
+        os.remove(rutas.preferencias())                 # nunca se recordaron los ajustes: eran 8:30
+        self.assertTrue(migracion.cargar_preferencias()["aviso_horario"])
+
+    def test_la_curva_automatica_de_hoy_sigue_a_las_horas_de_hoy(self):
+        p = migracion.cargar_preferencias()
+        self.assertIsNone(estado.cargar(p, VIERNES)[1]["curva"])
+        original = self.leer_original("estado.json")
+        self.cambiar("estado.json", config={**original["config"], "curva": "Fuerte"})
+        self.assertEqual(estado.cargar(p, VIERNES)[1]["curva"], "Fuerte")       # elegida a mano
+        jornada, dia = estado.cargar(p, VIERNES)
+        estado.guardar(jornada, {**dia, "curva": "Media"})                      # y ya en la 4.1
+        self.assertEqual(estado.cargar(p, VIERNES)[1]["curva"], "Media")
 
     def test_si_no_se_puede_guardar_se_repite_igual(self):
         with mock.patch("barraj.config.os.replace", side_effect=PermissionError):

@@ -9,7 +9,7 @@ from PIL import ImageTk
 from . import winapi
 from .color import mezclar
 from .monitores import Monitor, alto_px, redondear
-from .recordatorios import AgendaGuardada, Cita, apilar, texto_aviso, texto_perdidas
+from .recordatorios import AgendaGuardada, Cita, apilar, fundir, texto_aviso, texto_perdidas
 from .texto_color import pintar_texto, tiene_emojis
 from .textos import tx
 from .ventanas import VentanaFlotante, medir_texto, rect_redondeado
@@ -160,13 +160,16 @@ class Avisador:
             self.app.comprobar_guardado(self.agenda.guardar_estado())
         self._actualizar(ahora)
 
-    def cambiar(self, datos: dict) -> None:
-        """Los que vienen de los ajustes. Lo que venciera justo ahora sale antes."""
-        if datos == self.agenda.datos:
+    def cambiar(self, datos: dict, base: dict) -> None:
+        """
+        Los que vienen de los ajustes, que se abrieron con `base`. Lo que venciera justo
+        ahora sale antes, y lo que haya cambiado mientras en el fichero no se pierde.
+        """
+        if datos == base:
             return
         ahora = self.app.ahora()
         self._mirar(ahora)
-        self.app.comprobar_guardado(self.agenda.cambiar(datos, ahora))
+        self.app.comprobar_guardado(self.agenda.cambiar(fundir(base, datos, self.agenda.datos), ahora))
         self._quitar_las_que_no_estan()
         self._actualizar(ahora)
 

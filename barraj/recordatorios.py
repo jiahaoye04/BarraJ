@@ -9,6 +9,7 @@ de pared, sin zona: un cambio de hora no mueve la reunión.
 """
 
 import math
+import os
 from datetime import date, datetime, timedelta
 from typing import NamedTuple
 
@@ -89,12 +90,28 @@ def normalizar(datos) -> dict:
     return {"marcas": bool(datos.get("marcas", True)), "recordatorios": validos}
 
 
-def _sobra_algo(datos, normalizados: dict) -> bool:
-    """¿Había en el fichero algo que no se ha entendido y se perdería al guardar?"""
+def _sobra_algo(datos) -> bool:
+    """¿Hay en el fichero algo que no se entiende y se perdería al guardar?"""
     if not isinstance(datos, dict):
-        return False
+        return True
     lista = datos.get("recordatorios", [])
-    return not isinstance(lista, list) or len(lista) != len(normalizados["recordatorios"])
+    return not isinstance(lista, list) or len(lista) != len(normalizar(datos)["recordatorios"])
+
+
+def fundir(base: dict, elegidos: dict, actuales: dict) -> dict:
+    """
+    Lo elegido en Configurar, que se abrió con `base`, sin perder lo que haya cambiado
+    mientras tanto en el fichero: solo manda en lo que se ha tocado en la ventana.
+    """
+    antes = {r["id"]: r for r in base["recordatorios"]}
+    ahora = {r["id"]: r for r in actuales["recordatorios"]}
+    lista = [
+        ahora.get(r["id"]) if antes.get(r["id"]) == r else r for r in elegidos["recordatorios"]
+    ]
+    vistos = {*antes, *(r["id"] for r in elegidos["recordatorios"])}
+    lista += [r for r in actuales["recordatorios"] if r["id"] not in vistos]
+    de = actuales if elegidos["marcas"] == base["marcas"] else elegidos
+    return {"marcas": de["marcas"], "recordatorios": [r for r in lista if r]}
 
 
 def _momento(valor) -> datetime | None:
@@ -338,7 +355,7 @@ class AgendaGuardada(Agenda):
         self._avisar_si_sobra(datos)
 
     def _avisar_si_sobra(self, datos) -> None:
-        if _sobra_algo(datos, self.datos):
+        if datos is not None and _sobra_algo(datos):
             config.apartar(rutas.recordatorios())
 
     def recargar(self, ahora: datetime) -> bool:
@@ -346,11 +363,12 @@ class AgendaGuardada(Agenda):
         datos = self._vigia.leer()
         if datos is None:
             return False
+        # Antes de comparar: una fila mal escrita no cambia nada, pero se perdería al guardar
+        self._avisar_si_sobra(datos)
         nuevos = normalizar(datos)
         if nuevos == self.datos:
             return False
         self.datos = nuevos
-        self._avisar_si_sobra(datos)
         self.guardar_estado(ahora)
         return True
 
@@ -360,9 +378,11 @@ class AgendaGuardada(Agenda):
         return self.guardar_datos() and self.guardar_estado(ahora)
 
     def guardar_datos(self) -> bool:
+        """Lo que se haya escrito a mano y no se entienda no se pisa sin dejar copia."""
         ruta = rutas.recordatorios()
-        if leer_json(ruta) is None:
-            config.apartar(ruta)            # dañado a mano: no se pisa sin dejar copia
+        sobra = _sobra_algo(leer_json(ruta)) and os.path.exists(ruta)
+        if sobra and not config.apartar(ruta):
+            return False
         return escribir_json(ruta, {"version": 1, **self.datos})
 
     def guardar_estado(self, ahora: datetime | None = None) -> bool:

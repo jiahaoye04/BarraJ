@@ -23,6 +23,7 @@ def entre_semana(minutos: int) -> list[int]:
 
 
 def _minutos(valor) -> int | None:
+    """Un número de minutos que valga, o None."""
     return valor if type(valor) is int and 0 <= valor <= DIA_MIN else None
 
 
@@ -33,6 +34,13 @@ def horario_valido(valor) -> list[int] | None:
     return None if None in minutos else minutos
 
 
+def _fecha_del_fichero(texto: str) -> date:
+    """«2026-12-24» o, si se ha escrito a mano como en la página, «24/12/2026»."""
+    if texto.count("/") == 2:
+        return leer_fecha(texto, date.min)      # con año, el día de hoy da igual
+    return date.fromisoformat(texto)
+
+
 def excepciones_validas(valor) -> dict[str, int] | None:
     """Las que se entienden, por orden de fecha. None si ni siquiera es un diccionario."""
     if not isinstance(valor, dict):
@@ -40,7 +48,8 @@ def excepciones_validas(valor) -> dict[str, int] | None:
     validas = {}
     for fecha, minutos in valor.items():
         try:
-            fecha = date.fromisoformat(fecha).isoformat()
+            fecha = _fecha_del_fichero(fecha).isoformat()
+            minutos = leer_horas(minutos) if isinstance(minutos, str) else minutos
         except (TypeError, ValueError):
             continue
         if _minutos(minutos) is not None:
@@ -92,12 +101,15 @@ def leer_fecha(texto: str, hoy: date, atras: timedelta = CADUCAN) -> date:
     partes = [int(p) for p in texto.strip().replace("-", "/").replace(".", "/").split("/")]
     if len(partes) == 3:
         dia, mes, anio = partes
-        return date(anio + 2000 if 0 <= anio < 100 else anio, mes, dia)
+        try:
+            return date(anio + 2000 if 0 <= anio < 100 else anio, mes, dia)
+        except OverflowError:               # un número enorme no es un ValueError
+            raise ValueError("fuera de rango") from None
     dia, mes = partes
     for anio in range(hoy.year - 1, hoy.year + 9):      # el 29 de febrero puede tardar
         try:
             fecha = date(anio, mes, dia)
-        except ValueError:
+        except (ValueError, OverflowError):
             continue
         if fecha >= hoy - atras:
             return fecha

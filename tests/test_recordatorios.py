@@ -6,7 +6,7 @@ import unittest
 from datetime import date, datetime, timedelta
 
 from barraj import recordatorios as rec, rutas
-from tests.test_estado import ConCarpeta
+from tests.test_estado import ConCarpeta, ocupado
 
 DIA = datetime(2026, 3, 11)         # miércoles
 MANIANA = "2026-03-12"
@@ -245,6 +245,40 @@ class Ficheros(ConCarpeta):
         self.escribir({"recordatorios": [uno(), uno(id="x", hora="25:00")]})
         self.assertEqual(len(rec.AgendaGuardada().datos["recordatorios"]), 1)
         self.assertEqual(len(self.leer(self.danado())["recordatorios"]), 2)
+
+    def test_lo_que_no_se_entiende_al_recargar_tambien_deja_copia(self):
+        malo = uno(id="x", nombre="Dentista", fecha="24/12/2026")
+        for nuevo in ({"recordatorios": [uno(), malo]}, [uno(), malo]):     # y sin el envoltorio
+            with self.subTest(type(nuevo).__name__):
+                self.escribir({"recordatorios": [uno()]})
+                a = rec.AgendaGuardada()
+                self.escribir(nuevo)
+                self.assertFalse(a.recargar(h(9)))          # lo que se entiende es lo mismo
+                self.assertTrue(a.cambiar({**a.datos, "marcas": False}, h(9)))
+                self.assertEqual(self.leer(self.danado()), nuevo)
+                self.assertEqual(len(self.leer(rutas.recordatorios())["recordatorios"]), 1)
+                os.remove(self.danado())
+
+    def test_escrito_a_mano_sin_que_de_tiempo_a_recargar(self):
+        self.escribir({"recordatorios": [uno()]})
+        a = rec.AgendaGuardada()
+        self.escribir({"recordatorios": [uno(), uno(id="x", hora="25:00")]})
+        with ocupado("recordatorios.json"):
+            self.assertFalse(a.guardar_datos())
+        a.guardar_datos()
+        self.assertEqual(len(self.leer(self.danado())["recordatorios"]), 2)
+
+    def test_lo_que_cambia_en_el_fichero_con_configurar_abierto(self):
+        def de(*lista, marcas=True):
+            return rec.normalizar({"marcas": marcas, "recordatorios": list(lista)})
+        a, b, c = uno(id="a"), uno(id="b"), uno(id="c")
+        a2, b2 = uno(id="a", hora="15:00"), uno(id="b", hora="16:00")
+        # En la ventana se cambia uno; en el fichero, el otro, se añade c y se apagan las marcas
+        self.assertEqual(rec.fundir(de(a, b), de(a2, b), de(a, b2, c, marcas=False)), de(a2, b2, c, marcas=False))
+        # Si los dos tocan el mismo, manda la ventana, y lo borrado en cualquiera de los dos no vuelve
+        self.assertEqual(rec.fundir(de(a, b), de(a2, b), de(b2, uno(id="a", hora="9:00"))), de(a2, b2))
+        self.assertEqual(rec.fundir(de(a, b, c), de(a, b), de(a, c)), de(a))
+        self.assertEqual(rec.fundir(de(a), de(c, a, marcas=False), de(a)), de(c, a, marcas=False))
 
     def test_normalizar(self):
         def leido(**cambios):

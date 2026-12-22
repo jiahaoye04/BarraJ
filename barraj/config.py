@@ -277,47 +277,88 @@ def normalizar_config(datos, base: dict | None = None) -> dict:
     return c
 
 
-def leer_json(ruta: str):
-    """Contenido del fichero, o None si no existe, no se puede leer o está dañado."""
+ESPERA_OCUPADO_S = 0.04             # entre intentos, si otro programa tiene cogido el fichero
+
+# Ficheros que están pero que otro programa no ha dejado leer. No se sabe lo que hay
+# dentro, así que `escribir_json` no los pisa sin copiarlos antes.
+_sin_leer: set[str] = set()
+
+
+def leer_json(ruta: str, intentos: int = 5):
+    """
+    Contenido del fichero, o None si no existe, está dañado o no se deja leer. Si está
+    cogido un instante (antivirus, copia en la nube), reintenta.
+    """
+    for intento in range(intentos):
+        if intento:
+            time.sleep(ESPERA_OCUPADO_S)
+        try:
+            with open(ruta, "r", encoding="utf-8") as f:
+                datos = json.load(f)
+        except (FileNotFoundError, ValueError):
+            datos = None
+        except OSError:
+            continue
+        _sin_leer.discard(ruta)
+        return datos
+    _sin_leer.add(ruta)
+    return None
+
+
+def sin_leer(*ficheros: str) -> bool:
+    """¿Queda alguno por leer de los que estaban ocupados?"""
+    return not _sin_leer.isdisjoint(ficheros)
+
+
+def se_deja_leer(ruta: str) -> bool:
+    """Un solo intento, sin esperas: para mirarlo cada segundo. Uno que no existe, también."""
     try:
-        with open(ruta, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
+        with open(ruta, "rb") as f:
+            f.read(1)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    return True
 
 
 def escribir_json(ruta: str, datos, intentos: int = 5) -> bool:
     """
     Escritura atómica: un cierre brusco nunca deja el fichero a medias. Si otro
     proceso lo tiene abierto un instante (antivirus, copia en la nube), reintenta.
+    Uno que no se ha podido leer se copia antes; si tampoco se puede, no se toca.
     """
+    if ruta in _sin_leer and os.path.exists(ruta) and not apartar(ruta):
+        return False
     temporal = ruta + ".tmp"
     for intento in range(intentos):
         if intento:
-            time.sleep(0.04)
+            time.sleep(ESPERA_OCUPADO_S)
         try:
             os.makedirs(os.path.dirname(ruta), exist_ok=True)
             with open(temporal, "w", encoding="utf-8") as f:
                 json.dump(datos, f, ensure_ascii=False, indent=1)
             os.replace(temporal, ruta)
+            _sin_leer.discard(ruta)
             return True
         except OSError:
             continue
     return False
 
 
-def apartar(ruta: str) -> None:
+def apartar(ruta: str, sufijo: str = "danado") -> bool:
     """Copia el fichero a `.danado.json`, para que el próximo guardado no borre lo que hubiera dentro."""
     try:
-        shutil.copy2(ruta, os.path.splitext(ruta)[0] + ".danado.json")
+        shutil.copy2(ruta, f"{os.path.splitext(ruta)[0]}.{sufijo}.json")
+        return True
     except OSError:
-        pass
+        return False
 
 
 def leer_o_apartar(ruta: str):
     """Como `leer_json`, pero si el fichero está dañado guarda antes una copia."""
     datos = leer_json(ruta)
-    if not isinstance(datos, dict) and os.path.exists(ruta):
+    if not isinstance(datos, dict) and not sin_leer(ruta) and os.path.exists(ruta):
         apartar(ruta)
     return datos
 

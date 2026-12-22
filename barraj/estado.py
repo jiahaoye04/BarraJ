@@ -10,7 +10,7 @@ from .azar import leer_azar
 from .config import PERMANENTES, entero, escribir_json, leer_json, normalizar_config
 from .horario import DIA_MIN, duracion_propuesta
 from .textos import tx
-from .tiempo import formatear_corto, formatear_duracion
+from .tiempo import curva_recomendada, formatear_corto, formatear_duracion
 
 
 @dataclass
@@ -181,6 +181,10 @@ def desde_dict(datos, preferencias: dict, hoy) -> tuple[Jornada, dict] | None:
     propia = dict(propia) if isinstance(propia, dict) else {}
     duracion = entero(propia.pop("duracion_min", 0), 0, DIA_MIN, 0)
     cfg = normalizar_config(propia, base=preferencias)
+    # La 4.0 guardaba también aquí la curva ya calculada: si coincide, es la automática
+    # (como en migracion.py) y tiene que seguir a las horas de hoy.
+    if duracion and entero(datos.get("version"), 0, 99, 0) < 3 and cfg["curva"] == curva_recomendada(duracion):
+        cfg["curva"] = None
     cfg.update({k: copy.deepcopy(preferencias[k]) for k in PERMANENTES})
     jornada = Jornada(
         inicio=inicio,

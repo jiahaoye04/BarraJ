@@ -24,6 +24,8 @@ from unittest import mock
 from PIL import Image, ImageGrab
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, RAIZ)
+from tests.test_estado import coger     # noqa: E402
 AHORA = "2026-03-11T12:00:00"       # un miércoles cualquiera
 ROJO = "#ff0000"
 
@@ -37,6 +39,10 @@ ESTADO = {
     "tramos": [{"desde": "2026-03-11T08:00:00", "modo": "trabajo"}],
     "config": {**PREFERENCIAS, "duracion_min": 480},
 }
+
+# El horario de fábrica de Mis gastos en la 4.0, que no es el de la barra
+GASTOS = {"version": 1, "activo": True, "horario": [480] * 5 + [0, 0],
+          "sueldo": {"tipo": "hora", "por_hora": 1000, "neto": 0}}
 
 # Diario a las 12:10, con aviso 10 min antes: sale nada más arrancar
 RECORDATORIOS = {"recordatorios": [
@@ -113,13 +119,15 @@ def esperar(condicion, segundos: float, que: str, proceso: subprocess.Popen):
 class Barra:
     """BarraJ con su propio APPDATA, en una carpeta con espacios, tildes y eñes."""
 
-    def __init__(self, orden: list[str], ficheros: dict) -> None:
+    def __init__(self, orden: list[str], ficheros: dict, ocupado: str = "") -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="Año nuevo ", ignore_cleanup_errors=True)
         self.carpeta = os.path.join(self._tmp.name, "BarraJ")
         os.makedirs(self.carpeta)
         for nombre, datos in ficheros.items():
             with open(os.path.join(self.carpeta, nombre), "w", encoding="utf-8") as f:
                 json.dump(datos, f)
+        # Uno que otro programa tiene cogido al arrancar, hasta que se llame a `soltar`
+        self.soltar = coger(os.path.join(self.carpeta, ocupado)) if ocupado else None
         self._salida = open(os.path.join(self._tmp.name, "salida.txt"), "w+", encoding="utf-8", errors="replace")
         self.proceso = subprocess.Popen(
             orden, stdout=self._salida, stderr=self._salida,
@@ -143,6 +151,8 @@ class Barra:
         if self.proceso.poll() is None:     # con la ventana de ajustes, si se ha quedado abierta
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.proceso.pid)], capture_output=True)
             self.proceso.wait(10)
+        if self.soltar:
+            self.soltar()                   # si ya estaba suelto, no pasa nada
         texto = self.salida()
         if texto:
             print(texto)
@@ -228,6 +238,32 @@ def la_barra_se_ve(orden: list[str], capturas: str) -> None:
         guardadas = b.leer("preferencias.json")
         if (guardadas["version"], guardadas.get("horario")) != (4, [450] * 5 + [0, 0]):
             raise Fallo(f"las preferencias no se han migrado: {guardadas}")
+
+
+def los_ajustes_ocupados_no_se_pierden(orden: list[str], capturas: str) -> None:
+    """
+    Con preferencias.json cogido por otro programa se arranca con lo de fábrica; al soltarlo
+    se lee, se migra y se aplica. Mis gastos tenía otro horario: es el caso que lo borraba.
+    """
+    ficheros = {"preferencias.json": PREFERENCIAS, "estado.json": ESTADO, "gastos.json": GASTOS}
+    with Barra(orden, ficheros, ocupado="preferencias.json") as b:
+        esperar(lambda: any(v["clase"].startswith("TkTopLevel") and v["rect"][3] - v["rect"][1] < 20
+                            for v in ventanas() if v["pid"] == b.proceso.pid or len(orden) == 1),
+                40, "la barra, con los ajustes ocupados", b.proceso)
+        time.sleep(3)
+        b.soltar()
+        if b.leer("preferencias.json") != PREFERENCIAS:
+            raise Fallo("se han tocado los ajustes sin haberlos leído")
+        esperar(lambda: b.leer("preferencias.json")["version"] == 4, 10, "que se lean al soltarlos", b.proceso)
+        time.sleep(2)
+        guardadas = b.leer("preferencias.json")
+        for clave, valor in {**PREFERENCIAS, "version": 4, "horario": [450] * 5 + [0, 0]}.items():
+            if clave != "duracion_min" and guardadas[clave] != valor:
+                raise Fallo(f"se ha perdido {clave}: {guardadas[clave]!r}, y era {valor!r}")
+        if b.leer("preferencias.4.0.json") != PREFERENCIAS:
+            raise Fallo("no ha quedado copia de los ajustes de la 4.0")
+        if "Traceback" in b.salida():
+            raise Fallo("BarraJ ha fallado")
 
 
 def la_ventana_se_abre(orden: list[str], capturas: str) -> None:
@@ -321,7 +357,6 @@ def el_recordatorio_avisa(orden: list[str], capturas: str) -> None:
 
 def el_escritorio_remoto_es_trabajo(_orden: list[str], capturas: str) -> None:
     """El cliente de verdad se reconoce, y a pantalla completa no cuenta. Sin servidor, con un doble."""
-    sys.path.insert(0, RAIZ)
     from barraj import winapi
 
     cliente = subprocess.Popen(["mstsc.exe"])
@@ -353,7 +388,9 @@ def main() -> None:
         sys.executable, os.path.join(RAIZ, "BarraJ.pyw")]
     user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     fallos = 0
-    for prueba in (la_barra_se_ve, la_ventana_se_abre, el_recordatorio_avisa, el_escritorio_remoto_es_trabajo):
+    pruebas = (la_barra_se_ve, los_ajustes_ocupados_no_se_pierden, la_ventana_se_abre, el_recordatorio_avisa,
+               el_escritorio_remoto_es_trabajo)
+    for prueba in pruebas:
         try:
             prueba(orden, capturas)
             print(f"✔ {prueba.__name__}")

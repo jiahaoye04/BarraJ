@@ -18,6 +18,7 @@ from .tiempo import curva_recomendada
 CARPETA_ANTIGUA = "barra_jornada"
 MUTEX_ANTIGUO = "Local\\BarraJornada_instancia_unica"
 GUION_ANTIGUO = "barra_jornada.py"
+COPIA_40 = "4.0"                    # preferencias.4.0.json
 
 
 def _copia_exacta(origen: str, destino: str) -> bool:
@@ -93,12 +94,16 @@ def cargar_preferencias() -> dict:
         return config.normalizar_config(datos)
     gastos = config.leer_json(rutas.gastos())
     preferencias = _con_horario(datos, gastos)
+    if not isinstance(datos, dict) and os.path.exists(ruta):
+        preferencias["aviso_horario"] = False   # el horario es el de fábrica: no hay nada que contar
     # Un fichero que está pero no se ha podido leer (dañado, u ocupado un instante) no se
     # pisa: se repetirá en el próximo arranque. Sin ficheros no hay nada que migrar.
     leidos = [
         isinstance(d, dict) for d, r in ((datos, ruta), (gastos, rutas.gastos())) if os.path.exists(r)
     ]
-    if leidos and all(leidos):
+    # Antes de pisarlo queda una copia, por si se vuelve a la 4.0: allí no se entienden ni el
+    # horario ni los favoritos nuevos. Sin ella no se guarda, y también se repetirá.
+    if leidos and all(leidos) and (not os.path.exists(ruta) or config.apartar(ruta, COPIA_40)):
         config.guardar_preferencias(preferencias)
     return preferencias
 

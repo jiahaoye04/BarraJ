@@ -10,7 +10,7 @@ import time
 import tkinter as tk
 from datetime import date, datetime, timedelta
 
-from . import estado, gastos, inicio_windows, migracion, recordatorios, rutas, tiempo, winapi
+from . import config, estado, gastos, inicio_windows, migracion, recordatorios, rutas, tiempo, winapi
 from .ajustes import ErrorVentana, VentanaAjustes
 from .animacion import (
     BRILLO_ATAQUE, BRILLO_CAIDA, BRILLO_MANTENER, duracion_salto, envolvente_brillo, respiracion,
@@ -313,7 +313,9 @@ class BarraJ:
             if self._ajustes:
                 self._ajustes.al_frente(pagina)
             return False
+        self._leer_lo_ocupado()
         self._dialogo_abierto = True
+        agenda = self.avisador.agenda.datos
         empezar = self.jornada.inicio is not None or pagina not in ("gastos", "recordatorios")
         margen = 0
         if self.jornada.inicio:
@@ -328,7 +330,7 @@ class BarraJ:
                 datos_iniciales(
                     self.cfg, azar_previo, hora.strftime("%H:%M"), con_windows, self.monitores,
                     self.cuentas, pagina, empezar, self.jornada.duracion_min, self._dia_de_cuentas(),
-                    margen, self.avisador.agenda.datos, self.ahora().date(),
+                    margen, agenda, self.ahora().date(),
                 ),
                 {
                     "previsualizar": lambda m: self._previsualizar(m["visual"]),
@@ -352,7 +354,7 @@ class BarraJ:
             return False
 
         self._cambiar_gastos(aceptado["gastos"])
-        self.avisador.cambiar(aceptado["agenda"])
+        self.avisador.cambiar(aceptado["agenda"], agenda)
         self.cfg = aceptado["cfg"]
         if aceptado["recordar"] or not empezar:
             self.comprobar_guardado(guardar_preferencias(self.cfg))
@@ -427,7 +429,7 @@ class BarraJ:
             self._guardar_cuentas()
 
     def _gestionar_gastos(self, ahora: datetime) -> None:
-        if not self.cuentas.activo:
+        if not self.cuentas.activo or self._falta_leer():
             return
         dia = self._dia_de_cuentas()
         self.cuentas.registrar(dia, gastos.tramos_trabajo(self.jornada.tramos, ahora))
@@ -511,7 +513,7 @@ class BarraJ:
         Aplica los cambios hechos en `preferencias.json` sin reiniciar. Solo
         las claves que han cambiado: lo ajustado «solo para hoy» se respeta.
         """
-        if self._dialogo_abierto:
+        if self._dialogo_abierto or self._falta_leer():
             return                          # al cerrarlo se volverá a mirar
         cambios = self.vigia.cambios(self.preferencias)
         if not cambios:
@@ -523,6 +525,31 @@ class BarraJ:
         if self.jornada.inicio and segun_horario:       # lo de «solo hoy» se respeta
             self.jornada.duracion_min = duracion_propuesta(self.preferencias, dia)
         self._cambiar_gastos({**self.cuentas.datos, "horario": list(self.preferencias["horario"])})
+        if "origen_color" in cambios:
+            self.jornada.azar = None
+        self._jornada_cambiada()
+
+    def _falta_leer(self) -> bool:
+        return config.sin_leer(rutas.preferencias(), rutas.gastos(), rutas.gastos_estado())
+
+    def _leer_lo_ocupado(self) -> None:
+        """
+        Al arrancar, otro programa tenía cogidos los ajustes o Mis gastos y se ha empezado
+        con los de fábrica. En cuanto los suelta se leen, sin guardar nada hasta entonces.
+        """
+        ficheros = (rutas.preferencias(), rutas.gastos(), rutas.gastos_estado())
+        if self._dialogo_abierto or not self._falta_leer() or not all(map(config.se_deja_leer, ficheros)):
+            return
+        self.vigia = VigiaPreferencias()
+        antes, self.preferencias = self.preferencias, migracion.cargar_preferencias()
+        self._borrar_fechas_pasadas()
+        self.cuentas = gastos.cargar(self.preferencias["horario"])
+        # Lo que la jornada de hoy ya traía distinto es «solo hoy», y su duración no se mueve
+        cambios = {
+            k: v for k, v in self.preferencias.items()
+            if v != antes[k] and (k in PERMANENTES or self.cfg[k] == antes[k])
+        }
+        self.cfg.update(copy.deepcopy(cambios))
         if "origen_color" in cambios:
             self.jornada.azar = None
         self._jornada_cambiada()
@@ -959,6 +986,7 @@ class BarraJ:
     def _bucle_logica(self) -> None:
         try:
             ahora = self.ahora()
+            self._leer_lo_ocupado()
             self._recargar_preferencias()
             self._actualizar_temas()
             self._vigilar_monitores()
