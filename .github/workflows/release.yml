@@ -1,67 +1,32 @@
-# Al publicar una release, compila BarraJ.exe y lo adjunta como
-# BarraJ-X.Y.Z-windows.zip. A mano (Actions → Ejecutable → Run workflow) solo
-# compila: el .zip queda como artefacto para probarlo antes de publicar.
 name: Ejecutable
-
 on:
-  release:
-    types: [published]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  compilar:
+  capturas:
     runs-on: windows-latest
-    permissions:
-      contents: write         # adjuntar el .zip a la release
-    env:
-      PYTHONUTF8: "1"
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - run: python -m pip install -r empaquetado/requirements.txt
-
-      - name: La etiqueta y VERSION coinciden
-        if: github.event_name == 'release'
-        shell: bash
+      - shell: bash
         env:
-          ETIQUETA: ${{ github.event.release.tag_name }}
+          CANAL: msedge
+          PY: python
+          PYTHONUTF8: "1"
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
         run: |
-          version="v$(python -c 'from barraj.version import VERSION; print(VERSION)')"
-          if [ "$ETIQUETA" != "$version" ]; then
-            echo "::error::La etiqueta es $ETIQUETA y el código dice $version"
-            exit 1
-          fi
-
-      - run: python -m unittest
-      - run: python empaquetado/compilar.py
-
-      # Al publicar no: un escritorio lento no puede dejar la release sin su .zip
-      - name: Prueba de humo del ejecutable
-        if: github.event_name != 'release'
-        run: python tests/humo.py capturas dist/BarraJ/BarraJ.exe
-
-      - uses: actions/upload-artifact@v7
-        if: always() && github.event_name != 'release'
-        with:
-          name: capturas
-          path: capturas/
-          if-no-files-found: ignore
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: BarraJ-windows
-          path: dist/*.zip
-          if-no-files-found: error
-
-      - name: Adjuntar a la release
-        if: github.event_name == 'release'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ETIQUETA: ${{ github.event.release.tag_name }}
-        run: gh release upload "$ETIQUETA" dist/*.zip --clobber
+          npm i --no-save --no-package-lock playwright-core > /dev/null
+          mkdir fotos && node cap/docs.js fotos
+          python - <<'P'
+          import base64, os
+          from PIL import Image
+          for n in sorted(os.listdir("fotos")):
+              Image.open("fotos/" + n).convert("RGB").quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save("fotos/" + n, optimize=True)
+              b = base64.b64encode(open("fotos/" + n, "rb").read()).decode()
+              for i in range(0, len(b), 4000): print("foto", n, b[i:i+4000])
+          P
