@@ -28,6 +28,7 @@ class _Lluvia(VentanaFlotante):
     def __init__(self, root: tk.Tk, pantalla: Rect, segundos: float, al_terminar, sube: bool) -> None:
         super().__init__(root)
         self.al_terminar = al_terminar
+        self._terminada = False
         self.sube = sube
         izq, arriba, der, abajo = pantalla
         self.ancho, self.alto = der - izq, abajo - arriba
@@ -80,8 +81,13 @@ class _Lluvia(VentanaFlotante):
         self.root.after(INTERVALO_PARTICULAS_MS, self._animar)
 
     def _cerrar(self) -> None:
+        if self._terminada:
+            return                          # se calló antes de tiempo
+        self._terminada = True
         self.destruir()
         self.al_terminar()
+
+    callar = _cerrar                        # callada o no, el final de la jornada sigue su curso
 
 
 class CelebracionEmojis(_Lluvia):
@@ -183,3 +189,5 @@ class CelebracionTexto(VentanaFlotante):
         self._terminada = True
         self.destruir()
         self.al_terminar()
+
+    callar = _fin

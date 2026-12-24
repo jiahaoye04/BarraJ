@@ -195,33 +195,37 @@ def texto_dia(dia: date, hoy: date) -> str:
     return tx(cerca) if cerca else tx("gastos.dia", dia=dia.day, mes=tx(f"mes.{dia.month}"))
 
 
-def _hora(momento: datetime) -> str:
+def hora_corta(momento: datetime) -> str:
     return f"{momento.hour}:{momento:%M}"
+
+
+def enumerar(partes: list[str]) -> str:
+    """«Pan», «Pan y Tren» o «Pan, Reunión y Tren»."""
+    if len(partes) == 1:
+        return partes[0]
+    return tx("comun.y", lista=", ".join(partes[:-1]), ultimo=partes[-1])
 
 
 def texto_perdidas(citas: list[Cita], ahora: datetime) -> str:
     """«Mientras no estabas: Reunión (13:00) y Dentista (ayer, 17:00)»."""
     partes = []
     for c in sorted(citas, key=lambda c: c.inicio):
-        cuando = _hora(c.inicio)
+        cuando = hora_corta(c.inicio)
         if c.inicio.date() != ahora.date():
             cuando = f"{texto_dia(c.inicio.date(), ahora.date())}, {cuando}"
         partes.append(f"{c.nombre} ({cuando})")
-    lista = partes[0]
-    if len(partes) > 1:
-        lista = tx("comun.y", lista=", ".join(partes[:-1]), ultimo=partes[-1])
-    return tx("recordatorio.perdidas", lista=lista)
+    return tx("recordatorio.perdidas", lista=enumerar(partes))
 
 
 def texto_proximo(r: dict, ahora: datetime) -> str:
     cuando = proximo_aviso(r, ahora)
     if cuando is None:
         return tx("recordatorio.no_avisara")
-    return tx("recordatorio.proximo", dia=texto_dia(cuando.date(), ahora.date()), hora=_hora(cuando))
+    return tx("recordatorio.proximo", dia=texto_dia(cuando.date(), ahora.date()), hora=hora_corta(cuando))
 
 
 def texto_marca(cita: Cita) -> str:
-    return tx("recordatorio.marca", nombre=cita.nombre, hora=_hora(cita.inicio))
+    return tx("recordatorio.marca", nombre=cita.nombre, hora=hora_corta(cita.inicio))
 
 
 # --------------------------------------------------------------------- agenda

@@ -23,7 +23,6 @@ class Jornada:
     cerrada: bool = False                   # ya celebrada: BarraJ espera al día siguiente
     hitos_disparados: set[str] = field(default_factory=set)
     descansos_avisados: set[str] = field(default_factory=set)
-    silenciado: bool = False
     azar: dict | None = None                # colores al azar de hoy y su receta
     descanso_auto: dict | None = None       # {"desde": dt, "hasta": dt | None}
 
@@ -60,7 +59,7 @@ class Jornada:
             "descanso": formatear_corto(descanso),
         }
 
-    def texto_tooltip(self, ahora: datetime, objetivo: float) -> str:
+    def texto_tooltip(self, ahora: datetime, objetivo: float, silenciado: bool = False) -> str:
         descanso = self.descanso(ahora)
         trabajado = self.trabajado(ahora)
         restante = objetivo - trabajado
@@ -76,7 +75,7 @@ class Jornada:
         texto += tx(
             "tooltip.quedan", restante=formatear_duracion(restante), salida=salida.strftime("%H:%M")
         )
-        if self.silenciado:
+        if silenciado:
             texto += tx("tooltip.silencio")
         return texto
 
@@ -153,7 +152,6 @@ class Jornada:
             "cerrada": self.cerrada,
             "hitos_disparados": sorted(self.hitos_disparados),
             "descansos_avisados": sorted(self.descansos_avisados),
-            "silenciado": self.silenciado,
             "azar": self.azar,
             "descanso_auto": auto,
         }
@@ -195,7 +193,6 @@ def desde_dict(datos, preferencias: dict, hoy) -> tuple[Jornada, dict] | None:
         cerrada=bool(datos.get("cerrada", False)),
         hitos_disparados=set(datos.get("hitos_disparados") or []),
         descansos_avisados=set(datos.get("descansos_avisados") or []),
-        silenciado=bool(datos.get("silenciado", False)),
         azar=leer_azar(datos.get("azar")),
     )
     auto = datos.get("descanso_auto")

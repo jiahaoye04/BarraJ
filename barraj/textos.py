@@ -222,8 +222,9 @@ ES = {
 
     # ---------------------------------------------------------- Recordatorios
     "recordatorios.pista": (
-        "Un aviso que no se va hasta que lo cierras. Sale siempre: con algo a pantalla completa, "
-        "en un descanso, con los avisos en silencio y los días que no trabajas."
+        "Un aviso que no se va hasta que lo cierras. Sale con algo a pantalla completa, en un "
+        "descanso y los días que no trabajas. Si has silenciado BarraJ, te espera en el panel de "
+        "la bandeja."
     ),
     "recordatorios.vacio": "Todavía no hay recordatorios. Pon el primero: una reunión, el médico o sacar la basura.",
     "recordatorios.nombre": "Nombre",
@@ -483,9 +484,12 @@ ES = {
     "bandeja.dado": "🎲 Otros colores para hoy",
     "bandeja.guardar_colores": "Guardar estos colores en favoritos",
     "bandeja.probar_celebracion": "Probar celebración",
-    "bandeja.silenciar": "Silenciar avisos hoy",
+    "bandeja.silenciar": "Silenciar todo hasta mañana, también los recordatorios",
     "bandeja.deshacer_descanso": "Deshacer descanso automático",
     "bandeja.terminar": "Terminar",
+
+    # --------------------------------------------------------------- silencio
+    "silencio.pendiente": "{cuando} {nombre}",
 
     # ---------------------------------------------------------------- tooltip
     "tooltip.trabajo": "Trabajo",
@@ -494,7 +498,7 @@ ES = {
     "tooltip.con_descanso": "  ·  descanso {descanso}",
     "tooltip.de_mas": "  ·  +{tiempo} de más",
     "tooltip.quedan": "  ·  quedan {restante} (salida {salida})",
-    "tooltip.silencio": "  ·  avisos en silencio",
+    "tooltip.silencio": "  ·  en silencio",
     "tooltip.deficit": "  ⚠️",
 
     # -------------------------------------------------------- resumen y avisos
@@ -518,8 +522,7 @@ ES = {
         "He contado {tiempo} como descanso. Si no lo era, deshazlo desde la bandeja."
     ),
     "aviso.descanso_deshecho": "Descanso automático deshecho: ese rato cuenta como trabajo.",
-    "aviso.silencio_si": "Avisos en silencio hasta mañana.",
-    "aviso.silencio_no": "Avisos activados de nuevo.",
+    "aviso.tras_silencio": "Mientras estabas en silencio: {lista}. Lo tienes en el panel de la bandeja.",
     "aviso.no_guardado": (
         "No he podido guardar en la carpeta de datos. Si cierras BarraJ ahora, "
         "se perderán los últimos cambios."

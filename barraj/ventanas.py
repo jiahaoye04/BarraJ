@@ -2,6 +2,7 @@
 
 import tkinter as tk
 
+from .puerta import Puerta
 from .winapi import aplicar_estilos, forzar_topmost, hwnd_de
 
 COLOR_CLAVE = "#010203"             # color que Windows hará transparente
@@ -50,9 +51,14 @@ def fundir(ventana: tk.Toplevel, desde: float, hasta: float, ms: int, despues=No
 
 
 class VentanaFlotante:
-    """Ventana sin bordes, siempre encima, que deja pasar los clics."""
+    """
+    Ventana sin bordes, siempre encima, que deja pasar los clics. Solo se crea desde
+    `Puerta.ensenar`, que es quien sabe si se puede enseñar algo.
+    """
 
     def __init__(self, root: tk.Tk, geometria: str | None = None) -> None:
+        if not Puerta.abierta:
+            raise RuntimeError("una ventana flotante tiene que pasar por la puerta (puerta.py)")
         self.root = root
         self.ventana = tk.Toplevel(root)
         self.ventana.withdraw()
@@ -87,6 +93,10 @@ class VentanaFlotante:
 
     def fundido(self, desde: float, hasta: float, ms: int, despues=None) -> None:
         fundir(self.ventana, desde, hasta, ms, despues)
+
+    def callar(self) -> None:
+        """Se ha puesto en silencio con la ventana a la vista."""
+        self.destruir()
 
     def destruir(self) -> None:
         try:

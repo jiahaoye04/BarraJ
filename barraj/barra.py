@@ -10,7 +10,9 @@ import time
 import tkinter as tk
 from datetime import date, datetime, timedelta
 
-from . import config, estado, gastos, inicio_windows, migracion, recordatorios, rutas, tiempo, winapi
+from . import (
+    config, estado, gastos, inicio_windows, migracion, recordatorios, rutas, silencio, tiempo, winapi,
+)
 from .ajustes import ErrorVentana, VentanaAjustes
 from .animacion import (
     BRILLO_ATAQUE, BRILLO_CAIDA, BRILLO_MANTENER, duracion_salto, envolvente_brillo, respiracion,
@@ -31,6 +33,7 @@ from .monitores import (
     Monitor, SeguidorRaton, ancho_total, bajo_cursor, donde_cae, elegir, redondear,
 )
 from .pintor import BRILLO_ANCHO, ESTELA_SALTO, PintorBarra, recortar_segmentos
+from .puerta import Puerta
 from .temas import (
     INTERVALO_TEMA_S, TEMAS, estilo_en_tema, fondo_barra, tema_efectivo_app, tema_efectivo_barra,
     tokens_burbuja,
@@ -76,6 +79,8 @@ class BarraJ:
         self._borrar_fechas_pasadas()
         self.cfg = copy.deepcopy(self.preferencias)
         self.jornada = Jornada()
+        self.silencio = silencio.SilencioGuardado()     # antes de que se reescriba estado.json
+        self.puerta = Puerta(self)
         self._ignorar_inactividad = False
         self._dialogo_abierto = False
         self._ajustes: VentanaAjustes | None = None
@@ -299,9 +304,9 @@ class BarraJ:
 
     def comprobar_guardado(self, guardado: bool) -> None:
         """Si el disco falla, se avisa una vez; al recuperarse, vuelve a avisar."""
-        if not guardado and not self._avisado_sin_guardar:
-            self._avisar(tx("aviso.no_guardado"), respetar=False)
-        self._avisado_sin_guardar = not guardado
+        ya_avisado, self._avisado_sin_guardar = self._avisado_sin_guardar, not guardado
+        if not guardado and not ya_avisado:
+            self._avisar_fallo(tx("aviso.no_guardado"))
 
     # --------------------------------------------------------- configuración
     def pedir_configuracion(self, hora: datetime | None = None, pagina: str = "") -> bool:
@@ -365,7 +370,7 @@ class BarraJ:
                 self.preferencias.update(permanentes)
                 self.comprobar_guardado(guardar_preferencias(self.preferencias))
         if aceptado["con_windows"] != con_windows and not inicio_windows.fijar(aceptado["con_windows"]):
-            self._avisar(tx("aviso.sin_inicio_windows"), respetar=False)
+            self._avisar_fallo(tx("aviso.sin_inicio_windows"))
         if not empezar:
             self.jornada.azar = azar_previo
             self._config_cambiada()
@@ -408,7 +413,7 @@ class BarraJ:
 
     def _contar_cambio_de_horario(self) -> None:
         """Al venir de la 4.0, una vez: Mis gastos ya no tiene su propio horario."""
-        if self.preferencias["aviso_horario"] and not self._dialogo_abierto:
+        if self.preferencias["aviso_horario"] and not self._dialogo_abierto and not self.silenciado:
             self.preferencias["aviso_horario"] = self.cfg["aviso_horario"] = False
             self.comprobar_guardado(guardar_preferencias(self.preferencias))
             self._avisar(tx("aviso.horario_unico"))
@@ -434,7 +439,7 @@ class BarraJ:
         dia = self._dia_de_cuentas()
         self.cuentas.registrar(dia, gastos.tramos_trabajo(self.jornada.tramos, ahora))
         avisos = self.cuentas.avanzar(dia)
-        if self.cuentas.datos["avisos"] and not self.jornada.silenciado:
+        if self.cuentas.datos["avisos"]:
             for aviso in avisos:
                 self._avisar(gastos.texto_aviso(aviso))
         if avisos or time.monotonic() - self._cuentas_guardadas >= GUARDAR_CUENTAS_S:
@@ -477,8 +482,11 @@ class BarraJ:
             return
         self._ultima_actividad = ahora
         if self._dia_cerrado is None and ahora.hour >= tiempo.HORA_MINIMA_AUTO:
+            se_trabaja = bool(minutos_de(self.cfg, ahora.date()))
+            if se_trabaja and self.silenciado and not self.cfg["empezar_sola"]:
+                return                      # preguntaría con una ventana: espera a que se quite
             self._dia_cerrado = ahora.date()            # se ofrece una vez al día
-            if minutos_de(self.cfg, ahora.date()):      # y si no se trabaja, ninguna
+            if se_trabaja:                              # y si no se trabaja, ninguna
                 self.root.after(0, self._empezar_dia)
 
     def _empezar_dia(self) -> None:
@@ -583,14 +591,14 @@ class BarraJ:
         self._actualizar_menu()
 
     def _probar_celebracion(self, cfg: dict) -> None:
-        self.lanzar_celebracion(cfg, lambda: None)
+        self.lanzar_celebracion(cfg, lambda: None, a_proposito=True)
 
     def _probar_aviso(self, cfg: dict) -> None:
         self.cfg["aviso_posicion"] = cfg["aviso_posicion"]
         self.cfg["aviso_segundos"] = cfg["aviso_segundos"]
         mensaje = cfg["hitos"][0]["mensaje"] if cfg["hitos"] else tx("aviso.prueba")
         self.burbujas.encolar(
-            self._formatear_mensaje(mensaje), urgente=True, respetar_no_molestar=False
+            self._formatear_mensaje(mensaje), urgente=True, respetar_no_molestar=False, a_proposito=True
         )
 
     # ----------------------------------------------------------------- temas
@@ -987,6 +995,7 @@ class BarraJ:
         try:
             ahora = self.ahora()
             self._leer_lo_ocupado()
+            self._vigilar_silencio()
             self._recargar_preferencias()
             self._actualizar_temas()
             self._vigilar_monitores()
@@ -1027,8 +1036,8 @@ class BarraJ:
             self._guardar_estado()
             self._actualizar_icono()
         if self._celebracion_pendiente and not self._dialogo_abierto:
-            if self.cfg["no_molestar"] and self.pantalla_ocupada():
-                return
+            if self.cfg["no_molestar"] and not self.silenciado and self.pantalla_ocupada():
+                return                      # callada no molesta: no hay a qué esperar
             self._celebracion_pendiente = False
             self._celebrar()
 
@@ -1094,6 +1103,71 @@ class BarraJ:
     def _avisar(self, texto: str, respetar: bool = True) -> None:
         self.burbujas.encolar(texto, respetar_no_molestar=respetar)
 
+    def _avisar_fallo(self, texto: str) -> None:
+        """Los fallos no se pierden: en silencio esperan en el panel."""
+        def apuntar() -> None:
+            if self.silencio.apuntar_fallo(texto):
+                self.silencio.guardar()     # si también falla, sigue en memoria
+                self._silencio_cambiado()
+
+        self.burbujas.encolar(texto, respetar_no_molestar=False, al_callar=apuntar)
+
+    # --------------------------------------------------------------- silencio
+    @property
+    def _dia_de_la_jornada(self) -> date | None:
+        return self.jornada.inicio.date() if self.jornada.inicio else None
+
+    @property
+    def silenciado(self) -> bool:
+        """Nada en pantalla salvo la barra y lo que se abra a propósito. Ver puerta.py."""
+        return self.silencio.vale(self.ahora(), self._dia_de_la_jornada)
+
+    def alternar_silencio(self) -> None:
+        if self.silenciado:
+            self._acabar_silencio()
+            return
+        self.silencio.poner(self.ahora(), self._dia_de_la_jornada)
+        self._guardar_silencio()
+        self.burbujas.callar()
+        self.puerta.callar()
+        self._silencio_cambiado()
+
+    def _acabar_silencio(self) -> None:
+        """Lo que venció mientras tanto se cuenta junto, no de golpe, y sigue en el panel."""
+        self.silencio.quitar()
+        self._guardar_silencio()
+        lista = [silencio.texto_pendiente(p, self.ahora()) for p in self.silencio.pendientes if p["inicio"]]
+        if lista:
+            self._avisar(tx("aviso.tras_silencio", lista=recordatorios.enumerar(lista)))
+        self._silencio_cambiado()
+
+    def _vigilar_silencio(self) -> None:
+        """Se quita solo al día siguiente, en cuanto hay alguien delante para verlo."""
+        if self.silencio.leer_si_estaba_ocupado():
+            self._guardar_silencio()
+            self._silencio_cambiado()
+        if self.silencio.dia and not self.silenciado:
+            if segundos_inactivo() < 3 and not winapi.sesion_bloqueada():
+                self._acabar_silencio()
+
+    def _guardar_silencio(self) -> None:
+        self.comprobar_guardado(self.silencio.guardar())
+
+    def _silencio_cambiado(self) -> None:
+        self._actualizar_icono()
+        self._actualizar_menu()
+
+    def apuntar_citas(self, citas: list[recordatorios.Cita]) -> None:
+        """Recordatorios que han vencido en silencio: esperan en el panel hasta que se ven."""
+        if any([self.silencio.apuntar_cita(c) for c in citas]):
+            self._guardar_silencio()
+            self._silencio_cambiado()
+
+    def dar_por_vistos(self, claves) -> None:
+        if self.silencio.dar_por_vistos(claves):
+            self._guardar_silencio()
+            self._silencio_cambiado()
+
     def _formatear_mensaje(self, mensaje: str) -> str:
         variantes = [v.strip() for v in mensaje.split("|") if v.strip()]
         texto = random.choice(variantes) if variantes else ""
@@ -1121,7 +1195,7 @@ class BarraJ:
                 continue
             self.jornada.hitos_disparados.add(clave)
             cambios = True
-            if self.cfg["avisos"] and not self.jornada.silenciado:
+            if self.cfg["avisos"]:          # en silencio, el destello sí: es de la barra
                 self._avisar(self._formatear_mensaje(hito["mensaje"]))
                 self.root.after(300, self._iniciar_destello)
 
@@ -1135,8 +1209,7 @@ class BarraJ:
             ):
                 self.jornada.descansos_avisados.add(clave)
                 cambios = True
-                if not self.jornada.silenciado:
-                    self._avisar(self._formatear_mensaje(self.cfg["descanso_largo_msg"]))
+                self._avisar(self._formatear_mensaje(self.cfg["descanso_largo_msg"]))
         if cambios:
             self._guardar_estado()
 
@@ -1194,7 +1267,7 @@ class BarraJ:
         self.etiqueta.configure(bg=t["tooltip_fondo"], fg=t["tooltip_texto"])
 
     def _texto_tooltip(self) -> str:
-        texto = self.jornada.texto_tooltip(self.ahora(), self.objetivo)
+        texto = self.jornada.texto_tooltip(self.ahora(), self.objetivo, self.silenciado)
         if self.cuentas.activo and self.cuentas.estado["periodo"]:
             pagando = self.cuentas.ahora_pagando()
             if pagando:
@@ -1307,36 +1380,41 @@ class BarraJ:
         self.root.after(INTERVALO_TOPMOST_MS, self._bucle_topmost)
 
     # ------------------------------------------------------------------ final
-    def lanzar_celebracion(self, cfg: dict, al_terminar) -> None:
+    def lanzar_celebracion(self, cfg: dict, al_terminar, a_proposito: bool = False) -> None:
+        """`al_terminar` se llama siempre una vez, también si la celebración está callada."""
         tipo = cfg["celebracion"]
         segundos = cfg["segundos_celebracion"]
         pantalla = self.monitor_punta().limites
-        try:
-            if tipo == "emojis":
-                CelebracionEmojis(self.root, pantalla, segundos, al_terminar)
-            elif tipo == "emojis_propios":
-                CelebracionEmojis(
-                    self.root, pantalla, segundos, al_terminar, separar_emojis(cfg["emojis_propios"])
-                )
-            elif tipo == "imagen":
-                CelebracionImagen(self.root, pantalla, segundos, al_terminar, cfg["imagen_ruta"])
-            elif tipo == "texto":
-                CelebracionTexto(
-                    self.root, pantalla, segundos, al_terminar, cfg["texto_celebracion"],
-                    self._resumen_jornada(), self.tema_ui,
-                )
-            elif tipo == "minimalista":
-                texto = cfg["texto_celebracion"].strip() or tx("fabrica.celebracion")
-                self.burbujas.encolar(
-                    f"{texto}\n{self._resumen_jornada()}",
-                    segundos=max(4, min(segundos, 10)),
-                    urgente=True, respetar_no_molestar=False,
-                )
-                self.root.after(int(segundos * 1000), al_terminar)
-            else:
-                self.root.after(500, al_terminar)
-        except Exception:
-            CelebracionEmojis(self.root, pantalla, segundos, al_terminar)
+
+        def emojis(cuales: list[str] | None = None):
+            return CelebracionEmojis(self.root, pantalla, segundos, al_terminar, cuales)
+
+        ventanas = {
+            "emojis": emojis,
+            "emojis_propios": lambda: emojis(separar_emojis(cfg["emojis_propios"])),
+            "imagen": lambda: CelebracionImagen(
+                self.root, pantalla, segundos, al_terminar, cfg["imagen_ruta"]),
+            "texto": lambda: CelebracionTexto(
+                self.root, pantalla, segundos, al_terminar, cfg["texto_celebracion"],
+                self._resumen_jornada(), self.tema_ui),
+        }
+        if tipo in ventanas:
+            try:
+                ventana = self.puerta.ensenar(ventanas[tipo], a_proposito)
+            except Exception:
+                ventana = self.puerta.ensenar(emojis, a_proposito)
+            if ventana:
+                return
+        elif tipo == "minimalista" and (a_proposito or not self.silenciado):
+            texto = cfg["texto_celebracion"].strip() or tx("fabrica.celebracion")
+            self.burbujas.encolar(
+                f"{texto}\n{self._resumen_jornada()}",
+                segundos=max(4, min(segundos, 10)),
+                urgente=True, respetar_no_molestar=False, a_proposito=a_proposito,
+            )
+            self.root.after(int(segundos * 1000), al_terminar)
+            return
+        self.root.after(500, al_terminar)
 
     def _celebrar(self) -> None:
         try:
@@ -1349,8 +1427,8 @@ class BarraJ:
             if self.en_espera or not self.jornada.completada:
                 return                      # se suspendió, o se ha alargado, en plena celebración
             if self.cfg["al_completar"] == "cerrar":
-                if not inicio_windows.activado() and not self.avisador.quedan():
-                    self.terminar()         # con algún aviso pendiente, espera en la bandeja
+                if not (inicio_windows.activado() or self.avisador.quedan() or self.silencio.pendientes):
+                    self.terminar()         # con algún aviso pendiente o por ver, espera en la bandeja
                 self.jornada.cerrada = True
                 self._guardar_estado()
                 self._esperar_dia_nuevo(self.ahora().date())
@@ -1379,17 +1457,6 @@ class BarraJ:
         self._despertar_render()
         self._actualizar_icono()
         self._actualizar_menu()
-
-    def alternar_silencio(self) -> None:
-        if self.en_espera:
-            return
-        self.jornada.silenciado = not self.jornada.silenciado
-        self._guardar_estado()
-        self._actualizar_menu()
-        self._avisar(
-            tx("aviso.silencio_si") if self.jornada.silenciado else tx("aviso.silencio_no"),
-            respetar=False,
-        )
 
     def terminar(self) -> None:
         self._cerrar_dia_de_cuentas()

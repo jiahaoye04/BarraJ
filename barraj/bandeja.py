@@ -4,9 +4,9 @@ import threading
 from typing import TYPE_CHECKING
 
 import pystray
-from PIL import Image, ImageDraw
+from PIL import Image
 
-from . import rutas
+from . import icono
 from .horario import duraciones_para_hoy
 from .textos import tx
 from .tiempo import formatear_hhmm
@@ -14,17 +14,6 @@ from .version import NOMBRE_APP, VERSION
 
 if TYPE_CHECKING:
     from .barra import BarraJ
-
-
-class _Logo:
-    """
-    El .ico tal cual. pystray guarda la imagen como .ico para dársela a Windows, y
-    Pillow reharía cada tamaño suavizándolo.
-    """
-
-    def save(self, fichero, format=None) -> None:
-        with open(rutas.icono(), "rb") as f:
-            fichero.write(f.read())
 
 
 class Bandeja:
@@ -70,8 +59,7 @@ class Bandeja:
             ),
             pystray.MenuItem(
                 tx("bandeja.silenciar"), self._accion(app.alternar_silencio),
-                checked=lambda _item: app.jornada.silenciado,
-                enabled=lambda _item: not app.en_espera,
+                checked=lambda _item: app.silenciado,
             ),
             pystray.MenuItem(
                 tx("bandeja.deshacer_descanso"), self._accion(app.deshacer_descanso_auto),
@@ -102,22 +90,15 @@ class Bandeja:
             tx("bandeja.otra_duracion"), self._accion(lambda: app.pedir_configuracion(pagina="general")),
         )
 
-    def _imagen(self) -> Image.Image | _Logo:
-        if self.app.en_espera:              # sin jornada no hay modo que enseñar
-            return _Logo()
-        cfg = self.app.cfg
-        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        if self.app.en_horas_extra():
-            d.ellipse((6, 6, 58, 58), fill=cfg["color_extra"])
-            return img
-        estilo = self.app.estilo_actual(self.app.modo)
+    def _imagen(self) -> Image.Image | icono.Ico:
+        app = self.app
+        if app.en_espera:                   # sin jornada no hay modo que enseñar
+            return icono.logo(app.silenciado)
+        if app.en_horas_extra():
+            return icono.circulo([app.cfg["color_extra"]], app.silenciado)
+        estilo = app.estilo_actual(app.modo)
         colores = estilo["colores"] if estilo["tipo"] != "plano" else estilo["colores"][:1]
-        d.ellipse((6, 6, 58, 58), fill=colores[0])
-        giro = 360 / len(colores)
-        for i, color in enumerate(colores[1:], 1):
-            d.pieslice((6, 6, 58, 58), 90 + i * giro, 90 + (i + 1) * giro, fill=color)
-        return img
+        return icono.circulo(colores, app.silenciado)
 
     def actualizar_icono(self) -> None:
         try:

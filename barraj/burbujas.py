@@ -4,7 +4,7 @@ import math
 import threading
 import time
 import tkinter as tk
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable, NamedTuple
 
 from PIL import Image, ImageTk
 
@@ -239,6 +239,10 @@ class Burbuja(VentanaFlotante):
         else:
             self._terminar()
 
+    def callar(self) -> None:
+        self._cerrando = True               # aunque ya se estuviera apagando
+        self._terminar()
+
     def _terminar(self) -> None:
         if self._terminada:
             return
@@ -249,35 +253,65 @@ class Burbuja(VentanaFlotante):
         self.al_cerrar()
 
 
+class Aviso(NamedTuple):
+    texto: str
+    segundos: float | None = None           # None = según el texto
+    respetar_no_molestar: bool = True
+    a_proposito: bool = False               # se acaba de pedir: sale también en silencio
+    al_callar: Callable[[], None] | None = None     # si no llega a verse, dónde se apunta
+
+
 class GestorBurbujas:
-    """Cola de avisos: se muestran de uno en uno y respetan el 'no molestar'."""
+    """Cola de avisos: se muestran de uno en uno y respetan el 'no molestar' y el silencio."""
 
     def __init__(self, app: "BarraJ") -> None:
         self.app = app
-        self.cola: list[tuple[str, float | None, bool]] = []
+        self.cola: list[Aviso] = []
         self.actual: Burbuja | None = None
+        self._aviso: Aviso | None = None    # el de la burbuja que se ve
         self._bucle()
 
     def encolar(
-        self, texto: str, segundos: float | None = None,
-        urgente: bool = False, respetar_no_molestar: bool = True,
+        self, texto: str, segundos: float | None = None, urgente: bool = False,
+        respetar_no_molestar: bool = True, a_proposito: bool = False, al_callar=None,
     ) -> None:
         if not texto.strip():
             return
-        elemento = (texto, segundos, respetar_no_molestar)
-        if urgente:
-            self.cola.insert(0, elemento)
+        aviso = Aviso(texto, segundos, respetar_no_molestar, a_proposito, al_callar)
+        if self.app.silenciado and not a_proposito:
+            self._callado(aviso)
+        elif urgente:
+            self.cola.insert(0, aviso)
         else:
-            self.cola.append(elemento)
+            self.cola.append(aviso)
+
+    @staticmethod
+    def _callado(aviso: Aviso) -> None:
+        if aviso.al_callar:
+            aviso.al_callar()
+
+    def callar(self) -> None:
+        """Los que esperaban ya no salen. El que se ve lo cierra la puerta."""
+        callados, self.cola = self.cola, []
+        if self.actual and self._aviso:
+            callados.insert(0, self._aviso)
+        for aviso in callados:
+            self._callado(aviso)
 
     def _bucle(self) -> None:
         try:
             if self.actual is None and self.cola:
-                texto, segundos, respetar = self.cola[0]
-                ocupado = respetar and self.app.cfg["no_molestar"] and self.app.pantalla_ocupada()
+                aviso = self.cola[0]
+                ocupado = (
+                    aviso.respetar_no_molestar and self.app.cfg["no_molestar"] and self.app.pantalla_ocupada()
+                )
                 if not ocupado:
                     self.cola.pop(0)
-                    self.actual = self._mostrar(texto, segundos)
+                    self._aviso = aviso
+                    self.actual = self.app.puerta.ensenar(
+                        lambda: self._mostrar(aviso.texto, aviso.segundos), aviso.a_proposito)
+                    if self.actual is None:
+                        self._callado(aviso)
         finally:
             self.app.root.after(INTERVALO_BURBUJAS_MS, self._bucle)
 
