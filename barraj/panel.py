@@ -270,6 +270,8 @@ class Panel:
         if self._foco not in self._zonas:   # lo que tenía el foco ya no está
             self._foco = None
         self._anillo()
+        if self.abierto:
+            self.app.diagnostico_panel(self)
 
     def _contenido(self, c: Contenido, tira: Image.Image | None) -> int:
         """Pinta todo de arriba abajo y devuelve el alto."""

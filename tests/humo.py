@@ -75,6 +75,9 @@ user32.GetForegroundWindow.restype = wintypes.HWND
 user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 WM_CLOSE = 0x0010
 WM_GETICON = 0x007F
+WM_BANDEJA = 0x0400 + 11            # el que usa pystray para contarse los clics en su icono
+WM_RBUTTONDOWN, WM_RBUTTONUP = 0x0204, 0x0205
+VK_INTRO, VK_ESC, VK_ESPACIO = 0x0D, 0x1B, 0x20
 
 
 class Fallo(Exception):
@@ -139,6 +142,14 @@ class Barra:
         with open(os.path.join(self.carpeta, nombre), encoding="utf-8") as f:
             return json.load(f)
 
+    def existe(self, nombre: str) -> bool:
+        return os.path.exists(os.path.join(self.carpeta, nombre))
+
+    def panel(self) -> dict:
+        """El último dibujo del panel, con lo que se puede pulsar y dónde."""
+        with open(os.path.join(self.carpeta, "diagnostico.log"), encoding="utf-8") as f:
+            return [d for d in map(json.loads, f) if d["evento"] == "panel"][-1]
+
     def salida(self) -> str:
         self._salida.flush()
         self._salida.seek(0)
@@ -196,13 +207,16 @@ def pixeles(img: Image.Image) -> list[tuple]:
 
 
 def volcar(carpeta: str) -> None:
-    """Las capturas, en pequeño, en el registro: se ven sin descargar el artefacto."""
+    """Las capturas en el registro: se ven sin descargar el artefacto. Las pequeñas, sin pérdida."""
     print("::group::Capturas en base64")
     for nombre in sorted(os.listdir(carpeta)):
         if nombre.endswith(".png"):
             with Image.open(os.path.join(carpeta, nombre)) as img:
                 memoria = io.BytesIO()
-                img.convert("RGB").save(memoria, "JPEG", quality=70)
+                if img.width * img.height < 300_000:
+                    img.convert("RGB").save(memoria, "PNG")
+                else:
+                    img.convert("RGB").save(memoria, "JPEG", quality=70)
             print(f"captura {nombre} {base64.b64encode(memoria.getvalue()).decode()}")
     print("::endgroup::")
 
@@ -380,6 +394,224 @@ def el_escritorio_remoto_es_trabajo(_orden: list[str], capturas: str) -> None:
             raise Fallo(f"{nombre} a pantalla completa: {leido}")
 
 
+def pulsar(x: int, y: int) -> None:
+    user32.SetCursorPos(x, y)
+    time.sleep(.15)
+    user32.mouse_event(0x0002, 0, 0, 0, 0)
+    time.sleep(.08)
+    user32.mouse_event(0x0004, 0, 0, 0, 0)
+
+
+def teclear(*teclas: int) -> None:
+    for tecla in teclas:
+        user32.keybd_event(tecla, 0, 0, 0)
+        user32.keybd_event(tecla, 0, 2, 0)
+        time.sleep(.04)
+
+
+def clic_derecho_en_el_icono() -> None:
+    """Lo mismo que Windows le manda a pystray: el icono de verdad puede estar escondido."""
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def una(hwnd, _):
+        clase = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, clase, 256)
+        if clase.value.startswith("BarraJ") and clase.value.endswith("SystemTrayIcon"):
+            encontradas.append(hwnd)
+        return True
+
+    encontradas = []
+    user32.EnumWindows(una, 0)
+    if len(encontradas) != 1:
+        raise Fallo(f"hay {len(encontradas)} iconos de BarraJ")
+    for mensaje in (WM_RBUTTONDOWN, WM_RBUTTONUP):
+        user32.PostMessageW(wintypes.HWND(encontradas[0]), WM_BANDEJA, 0, mensaje)
+        time.sleep(.05)
+
+
+class Panel:
+    """El panel de una BarraJ que se está probando."""
+
+    def __init__(self, barra: Barra) -> None:
+        self.barra = barra
+
+    def a_la_vista(self) -> dict | None:
+        try:
+            rect = tuple(self.barra.panel()["rect"])
+        except (OSError, IndexError):
+            return None
+        return next((v for v in ventanas() if v["clase"].startswith("TkTopLevel") and v["rect"] == rect), None)
+
+    def abrir(self) -> None:
+        antes = time.monotonic()
+        clic_derecho_en_el_icono()
+        esperar(self.a_la_vista, 5, "el panel", self.barra.proceso)
+        print(f"  panel abierto en menos de {(time.monotonic() - antes) * 1000:.0f} ms")
+        time.sleep(.3)
+
+    def esperar_cerrado(self, que: str) -> None:
+        esperar(lambda: not self.a_la_vista(), 5, f"que se cierre el panel con {que}", self.barra.proceso)
+
+    def pulsar(self, zona: str) -> None:
+        izq, arriba, der, abajo = self.barra.panel()["zonas"][zona]
+        pulsar((izq + der) // 2, (arriba + abajo) // 2)
+        time.sleep(.4)
+
+    def capturar(self, carpeta: str, nombre: str) -> None:
+        user32.SetCursorPos(5, 5)           # que no salga nada con el ratón encima
+        time.sleep(.3)
+        capturar(carpeta, nombre, tuple(self.barra.panel()["rect"]))
+
+
+def con_raton() -> bool:
+    if os.environ.get("GITHUB_ACTIONS"):
+        return True
+    print("  sin probar: aquí el ratón es de alguien")
+    return False
+
+
+PANEL = {"preferencias.json": {**PREFERENCIAS, "estilo_trabajo": {
+    "tipo": "degradado", "colores": ["#2f81f7", "#a371f7"]}}, "diagnostico.on": {}}
+
+
+def el_panel_hace_lo_que_dice(orden: list[str], capturas: str) -> None:
+    """Cada acción del panel, con el ratón y el teclado de verdad."""
+    if not con_raton():
+        return
+    ficheros = {**PANEL, "estado.json": {**ESTADO, "config": {**PANEL["preferencias.json"], "duracion_min": 480}},
+                "recordatorios.json": RECORDATORIOS, "recordatorios_estado.json": RECORDATORIOS_ESTADO}
+    with Barra(orden, ficheros) as b:
+        def flotantes():
+            return [v for v in ventanas() if v["clase"].startswith("TkTopLevel")
+                    and v["rect"][3] - v["rect"][1] > 20 and v["hwnd"] != (panel.a_la_vista() or {}).get("hwnd")]
+
+        def comprobar(condicion, que: str) -> None:
+            esperar(condicion, 5, que, b.proceso)
+
+        panel = Panel(b)
+        esperar(flotantes, 40, "el recordatorio", b.proceso)
+        time.sleep(2)
+        panel.abrir()
+        print("  icono en", b.panel()["ancla"], "y panel en", b.panel()["rect"])
+        capturar(capturas, "panel-escritorio")
+        panel.capturar(capturas, "panel")
+
+        panel.pulsar("colores")
+        comprobar(lambda: b.leer("estado.json").get("azar"), "los colores al azar")
+        primeros = b.leer("estado.json")["azar"]
+        panel.pulsar("colores")
+        comprobar(lambda: b.leer("estado.json")["azar"] != primeros, "otros colores, sin cerrarse")
+        panel.pulsar("favorito")
+        comprobar(lambda: len(b.leer("preferencias.json")["favoritos"]) == 1, "los colores guardados")
+        panel.pulsar("mas")
+        comprobar(lambda: b.leer("estado.json")["duracion_min"] == 510, "media hora más")
+        panel.pulsar("menos")
+        comprobar(lambda: b.leer("estado.json")["duracion_min"] == 480, "media hora menos")
+
+        panel.pulsar("rapido")
+        teclear(*b"20M", VK_ESPACIO, *b"PAN", VK_INTRO)
+        comprobar(lambda: len(b.leer("recordatorios.json")["recordatorios"]) == 2, "el recordatorio rápido")
+        nuevo = b.leer("recordatorios.json")["recordatorios"][1]
+        if (nuevo["nombre"].lower(), nuevo["fecha"]) != ("pan", AHORA[:10]):
+            raise Fallo(f"recordatorio rápido: {nuevo}")
+
+        if not flotantes():
+            raise Fallo("el recordatorio se ha cerrado solo")
+        panel.pulsar("silenciar")
+        comprobar(lambda: not flotantes(), "que al silenciar se cierre el recordatorio")
+        if [p["texto"] for p in b.leer("silencio.json")["pendientes"]] != ["Reunión"]:
+            raise Fallo(f"no se ha apuntado: {b.leer('silencio.json')}")
+        panel.capturar(capturas, "panel-silencio")
+        panel.pulsar("visto")
+        comprobar(lambda: not b.leer("silencio.json")["pendientes"], "Visto")
+        panel.pulsar("silenciar")
+        comprobar(lambda: not b.leer("silencio.json")["dia"], "que se quite el silencio")
+
+        teclear(VK_ESC)
+        panel.esperar_cerrado("Esc")
+        panel.abrir()
+        clic_derecho_en_el_icono()
+        panel.esperar_cerrado("otro clic derecho")
+        panel.abrir()
+        pulsar(300, 300)
+        panel.esperar_cerrado("un clic fuera")
+
+        for zona in ("configurar", "otra", "gastos", "recordatorios"):
+            panel.abrir()
+            panel.pulsar(zona)
+            ajustes = esperar(lambda: next((v for v in ventanas() if v["titulo"].startswith("BarraJ · v")), None),
+                              60, f"la ventana de {zona}", b.proceso)
+            if panel.a_la_vista():
+                raise Fallo(f"{zona} no cierra el panel")
+            time.sleep(3)
+            if zona == "gastos":            # con ella abierta, el panel sigue y no ofrece lo mismo
+                panel.abrir()
+                if {"colores", "mas", "menos"} & set(b.panel()["zonas"]):
+                    raise Fallo("con Configurar abierto, el panel cambia lo mismo")
+                teclear(VK_ESC)
+            user32.PostMessageW(wintypes.HWND(ajustes["hwnd"]), WM_CLOSE, 0, 0)
+            esperar(lambda: not any(v["hwnd"] == ajustes["hwnd"] for v in ventanas()), 20,
+                    "que se cierre", b.proceso)
+            time.sleep(1.5)
+
+        panel.abrir()
+        panel.pulsar("terminar")
+        if b.proceso.poll() is not None or "confirmar" not in b.panel()["zonas"]:
+            raise Fallo("Terminar no pregunta")
+        panel.capturar(capturas, "panel-terminar")
+        panel.pulsar("confirmar")
+        if b.proceso.wait(15) or "Traceback" in b.salida():
+            raise Fallo(f"BarraJ ha acabado con el código {b.proceso.returncode}")
+
+
+def en_espera_se_empieza_desde_el_panel(orden: list[str], capturas: str) -> None:
+    if not con_raton():
+        return
+    preferencias = {**PANEL["preferencias.json"], "version": 4, "horario": [480] * 5 + [0, 0],
+                    "excepciones": {AHORA[:10]: 0}, "tema_app": "claro"}
+    with Barra([*orden, "--con-windows"], {**PANEL, "preferencias.json": preferencias}) as b:
+        panel = Panel(b)
+        time.sleep(8)                       # en espera no hay barra a la que esperar
+        panel.abrir()
+        panel.capturar(capturas, "panel-espera")
+        if "colores" in b.panel()["zonas"]:
+            raise Fallo("en espera se ofrece lo que no se puede hacer")
+        panel.pulsar("empezar")
+        esperar(lambda: b.existe("estado.json") and b.leer("estado.json").get("inicio"), 5,
+                "que empiece la jornada", b.proceso)
+        esperar(lambda: "colores" in b.panel()["zonas"], 5, "que el panel se ponga al día", b.proceso)
+        panel.capturar(capturas, "panel-claro")
+        if "Traceback" in b.salida():
+            raise Fallo("BarraJ ha fallado")
+
+
+def siempre_se_puede_cerrar(orden: list[str], capturas: str) -> None:
+    """Con el panel roto y con Tk colgado, sale el menú de Windows y su Terminar funciona."""
+    if len(orden) == 1:
+        print("  solo desde el código: hay que estropearlo a propósito")
+        return
+    if not con_raton():
+        return
+    for nombre, estropear in (
+        ("roto", "panel.Panel._dibujar = lambda self: 1 / 0"),
+        ("colgado", "import time; panel.Panel.clic_abajo = lambda self: time.sleep(60)"),
+    ):
+        lanzador = f"import runpy, sys; sys.path.insert(0, {RAIZ!r}); from barraj import panel; {estropear}; runpy.run_path({orden[1]!r}, run_name='__main__')"
+        with Barra([orden[0], "-c", lanzador], {**PANEL, "estado.json": ESTADO}) as b:
+            esperar(lambda: any(v["pid"] == b.proceso.pid for v in ventanas()), 40, "la barra", b.proceso)
+            time.sleep(3)
+            clic_derecho_en_el_icono()
+            menu = esperar(lambda: next((v for v in ventanas() if v["clase"] == "#32768"), None), 6,
+                           f"el menú de Windows, con el panel {nombre}", b.proceso)
+            time.sleep(.5)
+            capturar(capturas, f"menu-{nombre}", menu["rect"])
+            izq, _, der, abajo = menu["rect"]
+            pulsar((izq + der) // 2, abajo - 14)        # la última opción, Terminar
+            try:
+                b.proceso.wait(12)
+            except subprocess.TimeoutExpired:
+                raise Fallo(f"con el panel {nombre}, Terminar no cierra BarraJ") from None
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     capturas = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "capturas")
@@ -389,7 +621,8 @@ def main() -> None:
     user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     fallos = 0
     pruebas = (la_barra_se_ve, los_ajustes_ocupados_no_se_pierden, la_ventana_se_abre, el_recordatorio_avisa,
-               el_escritorio_remoto_es_trabajo)
+               el_escritorio_remoto_es_trabajo, el_panel_hace_lo_que_dice, en_espera_se_empieza_desde_el_panel,
+               siempre_se_puede_cerrar)
     for prueba in pruebas:
         try:
             prueba(orden, capturas)
