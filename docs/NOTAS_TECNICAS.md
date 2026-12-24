@@ -71,7 +71,18 @@ Las entradas van de la más nueva a la más antigua.
 
 ### Pruebas
 
-@@PRUEBAS@@
+- `python -m unittest`: 291 pruebas. Nuevas: `test_silencio`, `test_icono` y `test_panel`.
+- `tests/humo.py`, en Windows y con el ratón y el teclado de verdad: pulsa cada acción del
+  panel, silencia con un recordatorio a la vista, empieza desde la espera, y cierra BarraJ con
+  el panel roto y con Tk colgado. `panel.datos()` va a `diagnostico.log` para saber dónde
+  está cada botón.
+- En Linux, con `xvfb`: el panel en los 9 temas, al 100, 125 y 150 %, y en jornada, descanso,
+  espera, horas extra y silencio; el teclado entero; y las tres celebraciones, con y sin
+  silencio.
+- Las esquinas redondeadas no salen en el equipo de Actions, que no tiene gráfica.
+- Sin probar: el clic en el icono real, también desde el desplegable de iconos ocultos; el
+  foco al pulsar fuera en un escritorio de diario; varios monitores con escalas distintas, y
+  el escritorio remoto.
 
 ---
 
