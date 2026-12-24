@@ -38,7 +38,7 @@ class EnWindows(unittest.TestCase):
     def test_la_bandeja_en_espera_lleva_el_ico_tal_cual(self):
         from types import SimpleNamespace
         from barraj.bandeja import Bandeja
-        imagen = Bandeja._imagen(SimpleNamespace(app=SimpleNamespace(en_espera=True)))
+        imagen = Bandeja._imagen(SimpleNamespace(app=SimpleNamespace(en_espera=True, silenciado=False)))
         memoria = io.BytesIO()
         imagen.save(memoria, format="ICO")
         with open(rutas.icono(), "rb") as f:
