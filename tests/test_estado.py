@@ -119,7 +119,7 @@ class Cambios(unittest.TestCase):
 
 class Fichero(ConCarpeta):
     def test_ida_y_vuelta(self):
-        j = Jornada(duracion_min=300, silenciado=True, hitos_disparados={"porcentaje|25"}, descansos_avisados={"x"})
+        j = Jornada(duracion_min=300, hitos_disparados={"porcentaje|25"}, descansos_avisados={"x"})
         j.fijar_inicio(h(9))
         j.empezar_descanso_auto(h(10), 600)
         cfg = config.normalizar_config({"altura": 7})
@@ -260,7 +260,7 @@ class SinWindows(unittest.TestCase):
     def test_la_logica_no_importa_tk_ni_ctypes(self):
         import ast
         raiz = os.path.dirname(config.__file__)
-        for nombre in ("animacion", "color", "config", "desarrollo", "emojis", "estado", "formulario", "gastos", "horario", "migracion", "monitores", "pintor", "recordatorios", "rutas",
+        for nombre in ("animacion", "color", "config", "contenido", "desarrollo", "dibujo", "emojis", "estado", "formulario", "gastos", "horario", "icono", "migracion", "monitores", "pintor", "puerta", "recordatorios", "rutas", "silencio",
                        "temas", "textos", "tiempo", "version", "zigzag"):
             ruta = os.path.join(raiz, nombre + ".py")
             if not os.path.exists(ruta):

@@ -325,10 +325,9 @@ el repo.
 
 ## Ideas para después de la 4.0
 
-La 4.1 está en [`NOTAS_TECNICAS.md`](NOTAS_TECNICAS.md). Los esquemas de color al azar de
+La 4.1 y la 4.2 están en [`NOTAS_TECNICAS.md`](NOTAS_TECNICAS.md). Los esquemas de color al azar de
 la 3.1 (análogos, triádico y dividido) los sustituyen allí otros tres.
 
 - Leer un calendario `.ics` y sacar de él los recordatorios.
-- Alta rápida de un recordatorio desde la bandeja.
 - La app en inglés, con selector de idioma (los textos ya están centralizados
   desde la 3.0).

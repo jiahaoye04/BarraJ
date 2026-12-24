@@ -9,6 +9,92 @@ Las entradas van de la más nueva a la más antigua.
 
 ---
 
+## 4.2.0 · 2026-12-24 — «A mano»
+
+### Silencio
+
+- `silencio.py`, sin Tk, con su propio fichero, `silencio.json`: el día en que se puso y lo
+  que ha quedado por ver. No va en `estado.json` porque también se silencia en espera, cuando
+  no hay jornada que guardar, y porque *Terminar* borra ese fichero.
+- El `silenciado` de la 4.1 se convierte al arrancar, con la fecha de su jornada.
+- «Mañana» es a las 5:00 (`HORA_MINIMA_AUTO`), que es cuando BarraJ considera que empieza un
+  día. Si la jornada en la que se puso sigue en marcha, dura lo que ella.
+- **Una sola puerta**, `puerta.Puerta.ensenar`: todo lo flotante se crea dentro.
+  `VentanaFlotante` lanza un error si se crea por fuera, y una prueba busca en el código que
+  nadie lo haga. Lo siguiente que se añada tiene que decidir si es `a_proposito`.
+- Quien quiere enseñar algo dice también qué hacer si no se le deja (`al_callar`). Así los
+  recordatorios y los fallos al guardar van a los pendientes, y lo demás se olvida.
+- Al acabar el silencio sale **una** burbuja, y espera a que haya alguien delante. Los
+  pendientes siguen en el panel hasta *Visto*. Si hay alguno, BarraJ no se cierra sola al
+  final de la jornada.
+- **Un recordatorio callado no se da por avisado hasta que está en `silencio.json`.** Si otro
+  programa tiene cogido el fichero, `recordatorios_estado.json` espera y el guardado se
+  reintenta cada segundo. Lo encontró la revisión: se guardaba el uno sin el otro y, al
+  reiniciar, el recordatorio no estaba en ningún sitio.
+- Sin celebración, el final hace lo mismo que con ella. Tampoco espera a que acabe la
+  pantalla completa: no hay nada que enseñar.
+- El destello de los hitos sigue: es de la barra.
+
+### Panel
+
+- Un `Toplevel` con un `Canvas`, que se reutiliza. `contenido.py`, sin Tk, dice qué toca
+  enseñar y `panel.py` lo dibuja entero cada vez que algo cambia. Con las piezas de Pillow
+  guardadas sale más barato que ir retocando, y no hay estados a medias.
+- Tiempos en Linux con xvfb, con la mediana y el peor caso: abrir, 5 y 7 ms; *Silenciar*,
+  5 y 8 ms; *Colores al azar*, 19 y 36 ms; el − y el + seguidos, 38 y 47 ms. La primera vez
+  tarda unos 30 ms, y por eso se prepara 1,5 s después de arrancar.
+- **Quién cierra el panel**: con el clic fuera no basta `<FocusOut>`, que Tk pierde si la
+  ventana no llegó a tener el foco. Se mira cada 40 ms si hay un botón apretado fuera o si ha
+  pasado a primer plano otra ventana.
+- El clic derecho que cierra el panel llega dos veces: al bajar se cierra por «clic fuera», y
+  al soltar pystray pide abrirlo. `RECIEN_CERRADO_S` evita que se vuelva a abrir.
+- Mientras está abierto, `winapi.menu_contextual_abierto()` dice que sí: la barra ya sabía no
+  ponerse encima de un menú.
+- **Terminar tiene que verse siempre.** En una pantalla baja (1366×768 al 150 %, por ejemplo)
+  el panel no cabe entero. Se quita por orden: pendientes, la frase de debajo de *Silenciar*
+  y, al preguntar, todo menos la pregunta. Si ni así cabe, se corta por arriba.
+- Con Configurar abierto se esconde lo que también se cambia allí. Si no, al cancelar se
+  desharía lo hecho en el panel.
+- Todos los pares de texto y fondo del panel llegan a 4,5:1 en los temas incluidos y en 300
+  temas propios al azar (`tests/test_panel.py`).
+
+### Bandeja
+
+- pystray 0.19.5 abre su menú desde `_on_notify`, que apunta en `_message_handlers` al crear
+  el icono: sustituir el método no sirve, hay que cambiar la entrada de la tabla. Es interno,
+  así que la versión va acotada y, si no se encuentra, se queda el menú de Windows.
+- pystray 0.19.5 quiere dar a cada icono el número `id(self)`, pero lo pasa como `hID` y el
+  campo se llama `uID`: ctypes no protesta y queda en 0. Sin saberlo,
+  `Shell_NotifyIconGetRect` no lo encuentra y el panel sale junto al cursor.
+- pystray crea dos ventanas de la misma clase, la del icono y la del menú. Solo atiende en la
+  primera.
+- `root.after` desde otro hilo **se queda parado si Tk lo está**. El hilo de pystray no lo
+  llama: deja el recado en una cola y lo hace un mensajero. Así el icono sigue vivo aunque la
+  barra se cuelgue.
+- **Siempre se puede cerrar.** Si el panel falla, incluso al crearse, o Tk no contesta en 1,5 s, sale
+  el menú de Windows, uno u otro y nunca los dos. Su *Terminar* cierra a la fuerza a los 5 s si
+  nadie lo atiende.
+- La marca de silencio se dibuja encima del icono, sin tocar los píxeles del logo.
+
+### Pruebas
+
+- `python -m unittest`: 296 pruebas. Nuevas: `test_silencio`, `test_icono` y `test_panel`.
+- `tests/humo.py`, en Windows y con el ratón y el teclado de verdad: pulsa cada acción del
+  panel, silencia con un recordatorio a la vista, empieza desde la espera, y cierra BarraJ con
+  el panel roto y con Tk colgado. `panel.datos()` va a `diagnostico.log` para saber dónde
+  está cada botón.
+- En Linux, con `xvfb`: el panel en los 9 temas, al 100, 125 y 150 %, y en jornada, descanso,
+  espera, horas extra y silencio; el teclado entero; y las tres celebraciones, con y sin
+  silencio.
+- Las esquinas redondeadas no salen en el equipo de Actions, que no tiene gráfica.
+- En Actions el icono está en el desplegable y Windows da la posición de la flecha: el panel
+  sale encima de ella.
+- Sin probar: el clic en el icono real, también desde el desplegable de iconos ocultos; el
+  foco al pulsar fuera en un escritorio de diario; varios monitores con escalas distintas, y
+  el escritorio remoto.
+
+---
+
 ## 4.1.0 · 2026-12-22 — «A su hora»
 
 ### Horario
@@ -940,6 +1026,11 @@ que no tiene versión:
 - **Un recordatorio abierto que no vuelve al reiniciar.** Lo avisado no se repite, aunque
   nadie haya pulsado *Vale*. Bastaría con guardar que la ventana seguía abierta. Por
   decidir.
+- **«Mientras no estabas: …» se pierde si BarraJ se cierra antes de enseñarlo**, por ejemplo con
+  algo a pantalla completa. Pasa desde la 4.1 y no tiene que ver con el silencio. Los
+  pendientes de `silencio.json` valdrían para las dos cosas.
+- «20m Llamar» avisa a los 10 y a los 19 minutos, con las antelaciones de fábrica. Quizá se
+  espere un aviso a los 20. Por decidir.
 - Probar con una sesión de Escritorio remoto real, también con la sesión en un monitor y
   el foco en otro.
 - Un recordatorio diario con una antelación de un día: a su hora, el aviso del día

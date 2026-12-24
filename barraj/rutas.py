@@ -51,6 +51,10 @@ def recordatorios_estado() -> str:
     return os.path.join(carpeta(), "recordatorios_estado.json")
 
 
+def silencio() -> str:
+    return os.path.join(carpeta(), "silencio.json")
+
+
 # Diagnóstico: crea un fichero vacío "diagnostico.on" en la carpeta de datos
 # y la barra irá apuntando en "diagnostico.log" dónde coloca cada burbuja.
 def diagnostico_on() -> str:

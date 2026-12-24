@@ -9,7 +9,9 @@ from PIL import ImageTk
 from . import winapi
 from .color import mezclar
 from .monitores import Monitor, alto_px, redondear
-from .recordatorios import AgendaGuardada, Cita, apilar, fundir, texto_aviso, texto_perdidas
+from .recordatorios import (
+    AgendaGuardada, Cita, NoEntendido, apilar, fundir, leer_rapido, texto_apuntado, texto_aviso, texto_perdidas,
+)
 from .texto_color import pintar_texto, tiene_emojis
 from .textos import tx
 from .ventanas import VentanaFlotante, medir_texto, rect_redondeado
@@ -33,11 +35,12 @@ BOTON_ALTO = 28
 class VentanaRecordatorio(VentanaFlotante):
     """Con el aspecto de las burbujas y dos botones: Vale y En 5 min."""
 
-    def __init__(self, root: tk.Tk, cita: Cita, escala: float, al_aceptar, al_posponer) -> None:
+    def __init__(self, root: tk.Tk, cita: Cita, escala: float, al_aceptar, al_posponer, al_callar) -> None:
         super().__init__(root)
         self.cita = cita
         self.escala = escala
         self.acciones = {"vale": al_aceptar, "posponer": al_posponer}
+        self.al_callar = al_callar
         self.tamano = (0, 0)
         self._pintado: tuple | None = None
         self._geometria = ""
@@ -115,6 +118,9 @@ class VentanaRecordatorio(VentanaFlotante):
     def subir(self) -> None:
         winapi.forzar_topmost(self.hwnd)
 
+    def callar(self) -> None:
+        self.al_callar(self)
+
     def cerrar(self) -> None:
         self._cerrada = True
         self.destruir()
@@ -123,7 +129,8 @@ class VentanaRecordatorio(VentanaFlotante):
 class Avisador:
     """
     Mira la agenda cada segundo y pone sus ventanas sobre la barra. No depende de la
-    jornada: funciona también en espera, en silencio y con los ajustes abiertos.
+    jornada: funciona también en espera y con los ajustes abiertos. En silencio no salen: se
+    apuntan para verlos en el panel.
     """
 
     def __init__(self, app: "BarraJ") -> None:
@@ -132,6 +139,7 @@ class Avisador:
         self.ventanas: dict[str, VentanaRecordatorio] = {}      # por recordatorio, la primera abajo
         self._sitio: tuple[str, float] | None = None            # monitor y centro: no siguen al ratón
         self.rect: tuple[int, int, int, int] | None = None      # lo que ocupan todas
+        self._por_guardar = False
         app.root.after(0, self._bucle)
 
     def _bucle(self) -> None:
@@ -145,18 +153,24 @@ class Avisador:
     def _mirar(self, ahora) -> None:
         antes = self.agenda.estado_a_json()["citas"]
         primera = self.agenda.estado["mirado"] is None and bool(self.agenda.datos["recordatorios"])
+        # Lo que se calla queda apuntado en su fichero antes de guardar aquí que está avisado
         ventanas, perdidas = self.agenda.avanzar(ahora)
         for cita in ventanas:
             self._abrir(cita)
         for cita in perdidas:
             self._cerrar(cita.id)           # había una de otro día sin atender
         if perdidas:
-            self.app.burbujas.encolar(texto_perdidas(perdidas, ahora))
+            self.app.burbujas.encolar(
+                texto_perdidas(perdidas, ahora), al_callar=lambda: self.app.apuntar_citas(perdidas))
         if self.agenda.recargar(ahora):
             self._quitar_las_que_no_estan()
         if self.agenda.limpiar(ahora, self.ventanas):
             self.app.comprobar_guardado(self.agenda.guardar_datos())
         if primera or self.agenda.estado_a_json()["citas"] != antes:
+            self._por_guardar = True
+        # Lo callado no se da por avisado hasta que está escrito que queda por ver
+        if self._por_guardar and not self.app.silencio.sin_guardar:
+            self._por_guardar = False
             self.app.comprobar_guardado(self.agenda.guardar_estado())
         self._actualizar(ahora)
 
@@ -173,6 +187,19 @@ class Avisador:
         self._quitar_las_que_no_estan()
         self._actualizar(ahora)
 
+    def anadir(self, texto: str) -> str:
+        """
+        El recordatorio rápido del panel. Devuelve lo que se ha apuntado, para enseñarlo; si no
+        vale o no se puede guardar, NoEntendido.
+        """
+        ahora = self.app.ahora()
+        nuevo = leer_rapido(texto, ahora)
+        self._mirar(ahora)                  # lo que venciera justo ahora sale antes
+        if not self.agenda.anadir(nuevo):
+            raise NoEntendido(tx("rapido.sin_guardar"))
+        self.app.comprobar_guardado(self.agenda.guardar_estado(ahora))
+        return texto_apuntado(nuevo, ahora)
+
     # ------------------------------------------------------------- ventanas
     def _abrir(self, cita: Cita) -> None:
         """Si ya había una del mismo recordatorio, la sustituye en su sitio."""
@@ -180,15 +207,26 @@ class Avisador:
         if vieja:
             vieja.cita = cita
             return
-        self.ventanas[cita.id] = VentanaRecordatorio(self.app.root, cita, 1.0, self._aceptar, self._posponer)
+        ventana = self.app.puerta.ensenar(lambda: VentanaRecordatorio(
+            self.app.root, cita, 1.0, self._aceptar, self._posponer, self._callar))
+        if ventana:
+            self.ventanas[cita.id] = ventana
+        else:
+            self.app.apuntar_citas([cita])
 
     def _cerrar(self, ident: str) -> None:
         ventana = self.ventanas.pop(ident, None)
         if ventana:
             ventana.cerrar()
 
+    def _callar(self, ventana: VentanaRecordatorio) -> None:
+        self.app.apuntar_citas([ventana.cita])
+        self._cerrar(ventana.cita.id)
+        self._actualizar(self.app.ahora())
+
     def _aceptar(self, ventana: VentanaRecordatorio) -> None:
         self._cerrar(ventana.cita.id)
+        self.app.dar_por_vistos([ventana.cita.clave])       # por si antes venció en silencio
         self._actualizar(self.app.ahora())
 
     def _posponer(self, ventana: VentanaRecordatorio) -> None:

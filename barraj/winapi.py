@@ -29,6 +29,8 @@ kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 kernel32.QueryFullProcessImageNameW.argtypes = [
     wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
 user32.GetForegroundWindow.restype = wintypes.HWND
+user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+user32.GetAsyncKeyState.restype = ctypes.c_short
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 user32.FindWindowExW.restype = wintypes.HWND
 user32.MonitorFromPoint.restype = wintypes.HMONITOR
@@ -92,10 +94,13 @@ def aplicar_estilos(hwnd: int, click_through: bool) -> None:
 
 
 CLASE_MENU = "#32768"                # clase de todos los menús contextuales clásicos
+PANEL: int | None = None            # la ventana del panel de la bandeja, mientras está abierto
 
 
 def menu_contextual_abierto() -> bool:
-    """True si hay un menú contextual de Windows visible (bandeja, escritorio…)."""
+    """True si hay un menú contextual de Windows visible (bandeja, escritorio…) o el panel."""
+    if PANEL:
+        return True
     hwnd = None
     for _ in range(64):
         hwnd = user32.FindWindowExW(None, hwnd, CLASE_MENU, None)
@@ -532,6 +537,63 @@ def barra_titulo_oscura(hwnd: int, oscura: bool) -> None:
         )
     except (AttributeError, OSError):
         pass
+
+
+# ------------------------------------------------------- panel de la bandeja
+class GUID(ctypes.Structure):
+    _fields_ = [("datos", ctypes.c_ubyte * 16)]
+
+
+class NOTIFYICONIDENTIFIER(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", wintypes.HWND), ("uID", wintypes.UINT), ("guidItem", GUID)]
+
+
+def rect_icono(hwnd: int, uid: int) -> tuple[int, int, int, int] | None:
+    """Dónde está un icono de la bandeja, o None si Windows no lo sabe."""
+    icono, rect = NOTIFYICONIDENTIFIER(hWnd=hwnd, uID=uid), wintypes.RECT()
+    icono.cbSize = ctypes.sizeof(icono)
+    try:
+        if ctypes.windll.shell32.Shell_NotifyIconGetRect(ctypes.byref(icono), ctypes.byref(rect)) != 0:
+            return None
+    except (AttributeError, OSError):
+        return None
+    return _rect(rect) if rect.right > rect.left and rect.bottom > rect.top else None
+
+
+DWMWA_WINDOW_CORNER_PREFERENCE = 33
+DWMWA_BORDER_COLOR = 34
+DWMWCP_ROUND = 2
+
+
+def esquinas_redondeadas(hwnd: int, borde: str) -> None:
+    """Las esquinas y la sombra de Windows 11, con el borde de ese color («#rrggbb»)."""
+    bgr = int(borde[5:7] + borde[3:5] + borde[1:3], 16)
+    try:
+        for atributo, numero in ((DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND), (DWMWA_BORDER_COLOR, bgr)):
+            valor = wintypes.DWORD(numero)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                wintypes.HWND(hwnd), atributo, ctypes.byref(valor), ctypes.sizeof(valor))
+    except (AttributeError, OSError):
+        pass                                # Windows 10: esquinas rectas
+
+
+def poner_delante(hwnd: int) -> None:
+    """
+    Encima de todo y con el foco. Windows lo permite porque el último clic, el del icono, ha
+    sido para este proceso.
+    """
+    user32.SetWindowPos(
+        wintypes.HWND(hwnd), wintypes.HWND(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
+    user32.SetForegroundWindow(hwnd)
+
+
+def en_primer_plano(hwnd: int) -> bool:
+    return user32.GetForegroundWindow() == hwnd
+
+
+def boton_pulsado() -> bool:
+    """¿Hay ahora mismo algún botón del ratón apretado, sea donde sea?"""
+    return any(user32.GetAsyncKeyState(boton) < 0 for boton in (1, 2, 4))
 
 
 def _leer_tema_registro(nombre: str) -> bool | None:

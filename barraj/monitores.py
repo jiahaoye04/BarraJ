@@ -103,6 +103,30 @@ def donde_cae(punta: float, total: int, anchos: list[int]) -> tuple[int, float]:
     return indice, (punta - indice * parte) * anchos[indice] / parte
 
 
+def colocar_junto(ancla: Rect, tamano: tuple[int, int], trabajo: Rect, hueco: int, suelo: int = 0) -> tuple[int, int]:
+    """
+    Esquina de una ventana junto a un icono de la bandeja, sin salirse del área de trabajo,
+    esté la barra de tareas en el lado que esté. `suelo` es lo que ocupa BarraJ abajo.
+    """
+    izq, arriba, der, abajo = trabajo
+    abajo -= suelo
+    a_izq, a_arriba, a_der, a_abajo = ancla
+    ancho, alto = tamano
+    cx, cy = (a_izq + a_der) / 2, (a_arriba + a_abajo) / 2
+    x, y = cx - ancho / 2, cy - alto / 2
+    if cx < izq:                            # barra de tareas a la izquierda
+        x = izq + hueco
+    elif cx >= der:                         # a la derecha
+        x = der - ancho - hueco
+    elif a_arriba - hueco - alto >= arriba or cy >= abajo:  # abajo, o en el desplegable
+        y = a_arriba - hueco - alto
+    else:                                   # arriba
+        y = a_abajo + hueco
+    x = max(izq + hueco, min(der - ancho - hueco, x))
+    y = min(abajo - alto - hueco, max(arriba + hueco, y))   # si no cabe, que lo de abajo se vea
+    return redondear(x), redondear(y)
+
+
 class SeguidorRaton:
     """Decide cuándo pasa la barra a la pantalla del cursor: tras quedarse un rato en ella."""
 

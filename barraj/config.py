@@ -388,6 +388,11 @@ class Vigia:
         """El fichero está sin leer: la próxima vez se mira aunque no haya cambiado."""
         self._marca = None
 
+    def sin_ver(self) -> bool:
+        """¿Hay algo en el fichero que todavía no se ha leído?"""
+        marca = self._leer_marca()
+        return marca is not None and marca != self._marca
+
     def leer(self) -> dict | None:
         """
         El contenido si ha cambiado. Un fichero borrado, dañado o a medio escribir

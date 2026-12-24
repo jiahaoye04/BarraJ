@@ -21,7 +21,7 @@ ES = {
     # --------------------------------------------------------------- arranque
     "arranque.faltan_librerias": (
         "Faltan librerías para arrancar ({error}).\n\n"
-        "Instálalas desde una consola con:\npip install pystray pillow pywebview"
+        "Instálalas desde una consola con:\npip install \"pystray>=0.19.5,<0.20\" pillow pywebview"
     ),
     "arranque.version_antigua": (
         "Hay una versión anterior abierta y no he podido cerrarla.\n\n"
@@ -222,8 +222,9 @@ ES = {
 
     # ---------------------------------------------------------- Recordatorios
     "recordatorios.pista": (
-        "Un aviso que no se va hasta que lo cierras. Sale siempre: con algo a pantalla completa, "
-        "en un descanso, con los avisos en silencio y los días que no trabajas."
+        "Un aviso que no se va hasta que lo cierras. Sale con algo a pantalla completa, en un "
+        "descanso y los días que no trabajas. Si has silenciado BarraJ, te espera en el panel de "
+        "la bandeja."
     ),
     "recordatorios.vacio": "Todavía no hay recordatorios. Pon el primero: una reunión, el médico o sacar la basura.",
     "recordatorios.nombre": "Nombre",
@@ -482,10 +483,55 @@ ES = {
     "bandeja.otra_duracion": "Otra…",
     "bandeja.dado": "🎲 Otros colores para hoy",
     "bandeja.guardar_colores": "Guardar estos colores en favoritos",
-    "bandeja.probar_celebracion": "Probar celebración",
-    "bandeja.silenciar": "Silenciar avisos hoy",
+    "bandeja.silenciar": "Silenciar todo hasta mañana, también los recordatorios",
     "bandeja.deshacer_descanso": "Deshacer descanso automático",
     "bandeja.terminar": "Terminar",
+    "bandeja.en_silencio": "en silencio hasta mañana",
+    "bandeja.por_ver": "{n} por ver",
+
+    # ------------------------------------------------------ panel de la bandeja
+    "panel.llevas": "Llevas {trabajado} de {objetivo}",
+    "panel.trabajo": "Trabajando · sales a las {salida}",
+    "panel.descanso": "En descanso, {tiempo} · sales a las {salida}",
+    "panel.de_mas": "Jornada completada · {tiempo} de más",
+    "panel.sin_jornada": "Sin jornada en marcha",
+    "panel.en_espera": "BarraJ espera al próximo día de trabajo.",
+    "panel.empezar": "Empezar ahora",
+    "panel.colores": "Colores al azar",
+    "panel.silenciar": "Silenciar",
+    "panel.en_silencio": "En silencio",
+    "panel.pista_silenciar": (
+        "Silenciar calla todo menos la barra, también los recordatorios, hasta mañana."
+    ),
+    "panel.pista_en_silencio": (
+        "Hasta mañana no sale nada, tampoco los recordatorios. Los que venzan te esperan aquí."
+    ),
+    "panel.configurar": "Configurar",
+    "panel.mientras": "Mientras estabas en silencio",
+    "panel.y_mas": "y {n} más",
+    "panel.visto": "Visto",
+    "panel.hoy_trabajo": "Hoy trabajo",
+    "panel.otra": "otra…",
+    "panel.rapido": "Recordar: 13:00 Reunión o 20m Llamar",
+    "panel.gastos": "Mis gastos",
+    "panel.recordatorios": "Recordatorios",
+    "panel.deshacer": "Deshacer descanso automático",
+    "panel.terminar": "Terminar",
+    "panel.terminar_jornada": "¿Terminar? BarraJ se cierra y se borra el progreso de hoy.",
+    "panel.terminar_espera": "¿Terminar? Con BarraJ cerrada no hay recordatorios.",
+    "rapido.apuntado": "Apuntado: {nombre}, {dia} a las {hora}.",
+    "rapido.no_entiendo": "No lo entiendo. Escribe algo como «13:00 Reunión» o «20m Llamar».",
+    "rapido.hora": "«{valor}» no es una hora. Usa algo como 13:00.",
+    "rapido.solo_hora": (
+        "Aquí solo entiendo la hora: «13:00 Reunión» o «20m Llamar». Para otro día, en "
+        "Recordatorios."
+    ),
+    "rapido.sin_nombre": "Falta de qué te aviso. Por ejemplo, «13:00 Reunión».",
+    "rapido.largo": "Es muy largo: caben {maximo} letras.",
+    "rapido.sin_guardar": "No he podido guardarlo. Prueba otra vez en un momento.",
+
+    # --------------------------------------------------------------- silencio
+    "silencio.pendiente": "{cuando} {nombre}",
 
     # ---------------------------------------------------------------- tooltip
     "tooltip.trabajo": "Trabajo",
@@ -494,7 +540,7 @@ ES = {
     "tooltip.con_descanso": "  ·  descanso {descanso}",
     "tooltip.de_mas": "  ·  +{tiempo} de más",
     "tooltip.quedan": "  ·  quedan {restante} (salida {salida})",
-    "tooltip.silencio": "  ·  avisos en silencio",
+    "tooltip.silencio": "  ·  en silencio",
     "tooltip.deficit": "  ⚠️",
 
     # -------------------------------------------------------- resumen y avisos
@@ -518,8 +564,7 @@ ES = {
         "He contado {tiempo} como descanso. Si no lo era, deshazlo desde la bandeja."
     ),
     "aviso.descanso_deshecho": "Descanso automático deshecho: ese rato cuenta como trabajo.",
-    "aviso.silencio_si": "Avisos en silencio hasta mañana.",
-    "aviso.silencio_no": "Avisos activados de nuevo.",
+    "aviso.tras_silencio": "Mientras estabas en silencio: {lista}. Lo tienes en el panel de la bandeja.",
     "aviso.no_guardado": (
         "No he podido guardar en la carpeta de datos. Si cierras BarraJ ahora, "
         "se perderán los últimos cambios."
