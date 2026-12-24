@@ -27,6 +27,10 @@ Las entradas van de la más nueva a la más antigua.
 - Al acabar el silencio sale **una** burbuja, y espera a que haya alguien delante. Los
   pendientes siguen en el panel hasta *Visto*. Si hay alguno, BarraJ no se cierra sola al
   final de la jornada.
+- **Un recordatorio callado no se da por avisado hasta que está en `silencio.json`.** Si otro
+  programa tiene cogido el fichero, `recordatorios_estado.json` espera y el guardado se
+  reintenta cada segundo. Lo encontró la revisión: se guardaba el uno sin el otro y, al
+  reiniciar, el recordatorio no estaba en ningún sitio.
 - Sin celebración, el final hace lo mismo que con ella. Tampoco espera a que acabe la
   pantalla completa: no hay nada que enseñar.
 - El destello de los hitos sigue: es de la barra.
@@ -46,6 +50,9 @@ Las entradas van de la más nueva a la más antigua.
   al soltar pystray pide abrirlo. `RECIEN_CERRADO_S` evita que se vuelva a abrir.
 - Mientras está abierto, `winapi.menu_contextual_abierto()` dice que sí: la barra ya sabía no
   ponerse encima de un menú.
+- **Terminar tiene que verse siempre.** En una pantalla baja (1366×768 al 150 %, por ejemplo)
+  el panel no cabe entero. Se quita por orden: pendientes, la frase de debajo de *Silenciar*
+  y, al preguntar, todo menos la pregunta. Si ni así cabe, se corta por arriba.
 - Con Configurar abierto se esconde lo que también se cambia allí. Si no, al cancelar se
   desharía lo hecho en el panel.
 - Todos los pares de texto y fondo del panel llegan a 4,5:1 en los temas incluidos y en 300
@@ -64,14 +71,14 @@ Las entradas van de la más nueva a la más antigua.
 - `root.after` desde otro hilo **se queda parado si Tk lo está**. El hilo de pystray no lo
   llama: deja el recado en una cola y lo hace un mensajero. Así el icono sigue vivo aunque la
   barra se cuelgue.
-- **Siempre se puede cerrar.** Si el panel falla, o Tk no contesta en 1,5 s, sale el menú de
-  Windows, uno u otro y nunca los dos. Su *Terminar* cierra a la fuerza a los 5 s si nadie lo
-  atiende.
+- **Siempre se puede cerrar.** Si el panel falla, incluso al crearse, o Tk no contesta en 1,5 s, sale
+  el menú de Windows, uno u otro y nunca los dos. Su *Terminar* cierra a la fuerza a los 5 s si
+  nadie lo atiende.
 - La marca de silencio se dibuja encima del icono, sin tocar los píxeles del logo.
 
 ### Pruebas
 
-- `python -m unittest`: 291 pruebas. Nuevas: `test_silencio`, `test_icono` y `test_panel`.
+- `python -m unittest`: 296 pruebas. Nuevas: `test_silencio`, `test_icono` y `test_panel`.
 - `tests/humo.py`, en Windows y con el ratón y el teclado de verdad: pulsa cada acción del
   panel, silencia con un recordatorio a la vista, empieza desde la espera, y cierra BarraJ con
   el panel roto y con Tk colgado. `panel.datos()` va a `diagnostico.log` para saber dónde
@@ -1019,6 +1026,11 @@ que no tiene versión:
 - **Un recordatorio abierto que no vuelve al reiniciar.** Lo avisado no se repite, aunque
   nadie haya pulsado *Vale*. Bastaría con guardar que la ventana seguía abierta. Por
   decidir.
+- **«Mientras no estabas: …» se pierde si BarraJ se cierra antes de enseñarlo**, por ejemplo con
+  algo a pantalla completa. Pasa desde la 4.1 y no tiene que ver con el silencio. Los
+  pendientes de `silencio.json` valdrían para las dos cosas.
+- «20m Llamar» avisa a los 10 y a los 19 minutos, con las antelaciones de fábrica. Quizá se
+  espere un aviso a los 20. Por decidir.
 - Probar con una sesión de Escritorio remoto real, también con la sesión en un monitor y
   el foco en otro.
 - Un recordatorio diario con una antelación de un día: a su hora, el aviso del día
