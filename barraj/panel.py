@@ -257,13 +257,15 @@ class Panel:
         if ahora == self._pintado:
             return
         self._pintado, self._t = ahora, t
-        self._zonas = {}
-        self.lienzo.delete("p")
         self.ventana.configure(bg=t["fondo"])
         self.lienzo.configure(bg=t["fondo"])
-        alto = self._contenido(c, tira)
-        ancho = self._px(ANCHO)
         suelo = 0 if self.app.en_espera else alto_px(self.app.altura, self._monitor)
+        libre = self._monitor.trabajo[3] - self._monitor.trabajo[1] - suelo - 2 * self._px(SEPARACION)
+        alto = self._contenido(c, tira)
+        while alto > libre and len(c.pendientes) > 1:   # en una pantalla baja, Terminar no se queda fuera
+            c = contenido(self.app, len(c.pendientes) - 1)
+            alto = self._contenido(c, tira)
+        ancho = self._px(ANCHO)
         x, y = colocar_junto(self._ancla, (ancho, alto), self._monitor.trabajo, self._px(SEPARACION), suelo)
         self.rect = (x, y, x + ancho, y + alto)
         self.ventana.geometry(f"{ancho}x{alto}+{x}+{y}")
@@ -275,6 +277,8 @@ class Panel:
 
     def _contenido(self, c: Contenido, tira: Image.Image | None) -> int:
         """Pinta todo de arriba abajo y devuelve el alto."""
+        self._zonas = {}
+        self.lienzo.delete("p")
         px, t, app = self._px, self._t, self.app
         x, ancho = px(MARGEN), px(ANCHO) - 2 * px(MARGEN)
         y = px(MARGEN) - px(2)

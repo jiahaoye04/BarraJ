@@ -83,6 +83,8 @@ class Contenido(unittest.TestCase):
         c = contenido(app)
         self.assertEqual((len(c.pendientes), c.quedan), (PENDIENTES_MAX, 2))
         self.assertEqual(c.pendientes[0], ("0", "11:00 Tarea 0"))
+        c = contenido(app, 1)
+        self.assertEqual((len(c.pendientes), c.quedan), (1, PENDIENTES_MAX + 1))
 
 
 class HoyTrabajo(unittest.TestCase):

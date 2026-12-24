@@ -33,13 +33,13 @@ class Contenido(NamedTuple):
     quedan: int = 0                         # pendientes que no caben
 
 
-def contenido(app: "BarraJ") -> Contenido:
+def contenido(app: "BarraJ", caben: int = PENDIENTES_MAX) -> Contenido:
     ahora, silencio = app.ahora(), app.silencio
     comun = {
         "silencio": app.silenciado,
         "pendientes": tuple(
-            (p["clave"], texto_pendiente(p, ahora)) for p in silencio.pendientes[:PENDIENTES_MAX]),
-        "quedan": max(0, len(silencio.pendientes) - PENDIENTES_MAX),
+            (p["clave"], texto_pendiente(p, ahora)) for p in silencio.pendientes[:caben]),
+        "quedan": max(0, len(silencio.pendientes) - caben),
     }
     # Con Configurar abierto manda lo que haya en su ventana: aquí no se cambia lo mismo
     libre = not app.ajustes_abiertos
