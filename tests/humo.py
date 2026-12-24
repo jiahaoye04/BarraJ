@@ -421,10 +421,11 @@ def clic_derecho_en_el_icono() -> None:
 
     encontradas = []
     user32.EnumWindows(una, 0)
-    if len(encontradas) != 1:
-        raise Fallo(f"hay {len(encontradas)} iconos de BarraJ")
+    if not encontradas:
+        raise Fallo("no está el icono de BarraJ")
     for mensaje in (WM_RBUTTONDOWN, WM_RBUTTONUP):
-        user32.PostMessageW(wintypes.HWND(encontradas[0]), WM_BANDEJA, 0, mensaje)
+        for hwnd in encontradas:            # pystray tiene dos ventanas y solo atiende en una
+            user32.PostMessageW(wintypes.HWND(hwnd), WM_BANDEJA, 0, mensaje)
         time.sleep(.05)
 
 
