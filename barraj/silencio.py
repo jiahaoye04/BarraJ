@@ -107,6 +107,7 @@ def texto_pendiente(pendiente: dict, ahora: datetime) -> str:
 # ------------------------------------------------------------------- ficheros
 class SilencioGuardado(Silencio):
     def __init__(self) -> None:
+        self.sin_guardar = False            # lo de memoria no está en el fichero
         existe = os.path.exists(rutas.silencio())
         super().__init__(config.leer_o_apartar(rutas.silencio()))
         if not existe and _de_la_41(self):
@@ -120,9 +121,10 @@ class SilencioGuardado(Silencio):
         self.mezclar(Silencio(config.leer_json(ruta)))
         return True
 
-    def guardar(self) -> bool:
+    def guardar(self, intentos: int = 5) -> bool:
         self.leer_si_estaba_ocupado()
-        return config.escribir_json(rutas.silencio(), self.a_json())
+        self.sin_guardar = not config.escribir_json(rutas.silencio(), self.a_json(), intentos)
+        return not self.sin_guardar
 
 
 def _de_la_41(silencio: Silencio) -> bool:

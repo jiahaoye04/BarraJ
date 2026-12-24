@@ -169,9 +169,8 @@ class BarraJ:
         self._actualizar_temas(forzar=True)
         self._construir_barra()
         self._construir_tooltip()
-        self.panel = Panel(self)
+        self.panel = self._crear_panel()
         self.bandeja = Bandeja(self)
-        self.root.after(PREPARAR_PANEL_MS, self.panel.preparar)
         self._aplicar_visibilidad()
         self._programar_asomo()
         self._sincronizar_hitos()
@@ -1170,6 +1169,9 @@ class BarraJ:
         if self.silencio.leer_si_estaba_ocupado():
             self._guardar_silencio()
             self._silencio_cambiado()
+        # Otro programa lo tenía cogido al guardar. Un solo intento: es cada segundo
+        if self.silencio.sin_guardar and self.silencio.guardar(intentos=1):
+            self.comprobar_guardado(True)
         if self.silencio.dia and not self.silenciado:
             if segundos_inactivo() < 3 and not winapi.sesion_bloqueada():
                 self._acabar_silencio()
@@ -1194,6 +1196,16 @@ class BarraJ:
             self._silencio_cambiado()
 
     # ------------------------------------------------------------------- panel
+    def _crear_panel(self) -> Panel | None:
+        """Sin panel, la bandeja saca el menú de Windows: BarraJ arranca igual."""
+        try:
+            panel = Panel(self)
+        except Exception:
+            self.root.report_callback_exception(*sys.exc_info())
+            return None
+        self.root.after(PREPARAR_PANEL_MS, panel.preparar)
+        return panel
+
     def _panel_abierto(self) -> bool:
         return self.panel is not None and self.panel.abierto
 
@@ -1464,7 +1476,8 @@ class BarraJ:
             if self.en_espera or not self.jornada.completada:
                 return                      # se suspendió, o se ha alargado, en plena celebración
             if self.cfg["al_completar"] == "cerrar":
-                if not (inicio_windows.activado() or self.avisador.quedan() or self.silencio.pendientes):
+                if not (inicio_windows.activado() or self.avisador.quedan() or self.silencio.pendientes
+                        or self.burbujas.por_ver()):
                     self.terminar()         # con algún aviso pendiente o por ver, espera en la bandeja
                 self.jornada.cerrada = True
                 self._guardar_estado()
@@ -1497,6 +1510,8 @@ class BarraJ:
 
     def terminar(self) -> None:
         self._cerrar_dia_de_cuentas()
+        if self.silencio.sin_guardar:
+            self.silencio.guardar()
         estado.borrar()
         if self.bandeja:
             self.bandeja.parar()

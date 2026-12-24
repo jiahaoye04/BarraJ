@@ -290,6 +290,10 @@ class GestorBurbujas:
         if aviso.al_callar:
             aviso.al_callar()
 
+    def por_ver(self) -> bool:
+        """¿Espera algo que no se puede perder, como los recordatorios de mientras no estabas?"""
+        return any(aviso.al_callar for aviso in self.cola)
+
     def callar(self) -> None:
         """Los que esperaban ya no salen. El que se ve lo cierra la puerta."""
         callados, self.cola = self.cola, []

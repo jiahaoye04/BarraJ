@@ -375,6 +375,42 @@ class LaBarra(ConCarpeta):
         self.assertEqual(self.a_la_vista(), [])
         self.assertIn("Reunión", self.pendientes())
 
+    def test_con_el_fichero_cogido_un_rato_no_se_pierde_nada(self):
+        """Otro programa tiene silencio.json justo cuando vence uno, y luego se reinicia BarraJ."""
+        cogido, escribir = [True], config.escribir_json
+
+        def ocupado_a_ratos(ruta, *resto):
+            return False if cogido[0] and ruta == rutas.silencio() else escribir(ruta, *resto)
+
+        with mock.patch.object(config, "escribir_json", ocupado_a_ratos):
+            self.app.alternar_silencio()
+            self.pasar(h(12, 59))
+            # Aunque se corte la luz ahora: no se ha dado por avisado, y vuelve a salir
+            otra = self.abrir()
+            self.assertTrue(self.a_la_vista() or "Reunión" in self.pendientes(otra))
+            for v in self.a_la_vista():
+                v.cerrar()
+
+            cogido[0] = False
+            self.app._vigilar_silencio()
+            self.pasar(h(13))
+            otra = self.abrir()
+        self.assertTrue(otra.silenciado)
+        self.assertIn("Reunión", self.pendientes(otra))
+        self.pasar(h(13, 1), otra)
+        self.assertEqual(self.a_la_vista(), [])
+
+    def test_con_perdidos_por_ensenar_no_se_cierra_sola(self):
+        self.con_windows, self.ocupada = False, True
+        app = self.abrir()
+        app.avisador.quedan = lambda: False
+        app.cfg.update(al_completar="cerrar", celebracion="ninguna")
+        app.burbujas.encolar("Mientras no estabas: Reunión", al_callar=lambda: None)
+        app.jornada.completada = True
+        app._celebrar()
+        app.root.correr()
+        self.assertFalse(app.terminada)
+
     def test_se_quita_solo_al_dia_siguiente(self):
         self.app.alternar_silencio()
         self.pasar(h(12, 50))

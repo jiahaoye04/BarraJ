@@ -81,6 +81,8 @@ class Bandeja:
 
     def _al_notificar(self, wparam, lparam):
         """En el hilo de pystray. El clic izquierdo pasa tal cual, sin esperas."""
+        if self.app.panel is None:
+            return self._al_notificar_original(wparam, lparam)
         if lparam == WM_RBUTTONDOWN:
             self._recados.put(self.app.panel.clic_abajo)
             return 0

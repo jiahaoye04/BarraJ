@@ -139,6 +139,7 @@ class Avisador:
         self.ventanas: dict[str, VentanaRecordatorio] = {}      # por recordatorio, la primera abajo
         self._sitio: tuple[str, float] | None = None            # monitor y centro: no siguen al ratón
         self.rect: tuple[int, int, int, int] | None = None      # lo que ocupan todas
+        self._por_guardar = False
         app.root.after(0, self._bucle)
 
     def _bucle(self) -> None:
@@ -166,6 +167,10 @@ class Avisador:
         if self.agenda.limpiar(ahora, self.ventanas):
             self.app.comprobar_guardado(self.agenda.guardar_datos())
         if primera or self.agenda.estado_a_json()["citas"] != antes:
+            self._por_guardar = True
+        # Lo callado no se da por avisado hasta que está escrito que queda por ver
+        if self._por_guardar and not self.app.silencio.sin_guardar:
+            self._por_guardar = False
             self.app.comprobar_guardado(self.agenda.guardar_estado())
         self._actualizar(ahora)
 
