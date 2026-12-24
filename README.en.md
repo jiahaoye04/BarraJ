@@ -4,7 +4,7 @@
 
 # BarraJ
 
-![Version](https://img.shields.io/badge/version-4.1.0-2f81f7)
+![Version](https://img.shields.io/badge/version-4.2.0-2f81f7)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776ab)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011-555555)
 ![Dependencies](https://img.shields.io/badge/dependencies-pystray%20%C2%B7%20pillow%20%C2%B7%20pywebview-2e8b57)
@@ -26,13 +26,13 @@ doesn't get in the way: clicks go straight through.
 > **The app is in Spanish for now.** This page gives the labels as they appear
 > on screen, with a translation.
 
-> ### 🆕 New in 4.1 · “A su hora” (Right on time)
+> ### 🆕 New in 4.2 · “A mano” (Close at hand)
 >
-> **Hours for each day** of the week, **reminders** that don't go away by themselves,
-> **random colours** that go together and **its own logo**.
+> A tray **panel** with what you use most, a **mute** that covers everything except the bar
+> and **one-line reminders**.
 >
-> [Read the release notes →](docs/notas-de-version/4.1.0.en.md) ·
-> [New in 4.0 →](docs/notas-de-version/4.0.0.en.md)
+> [Read the release notes →](docs/notas-de-version/4.2.0.en.md) ·
+> [New in 4.1 →](docs/notas-de-version/4.1.0.en.md)
 
 ---
 
@@ -67,7 +67,7 @@ official [python.org](https://www.python.org/downloads/) installer, and three
 libraries:
 
 ```
-pip install pystray pillow pywebview
+pip install "pystray>=0.19.5,<0.20" pillow pywebview
 ```
 
 ---
@@ -134,20 +134,34 @@ A **coloured circle** appears next to the Windows clock. It is the remote
 control for the app. While it waits for the next day, it is the logo.
 
 - **Left click** → switches between **work** and **break**.
-- **Right click** → menu:
+- **Right click** → opens the panel:
 
-| Option | What it does |
+<img src="docs/img/panel.png" alt="The tray panel">
+
+| In the panel | What it does |
 |---|---|
-| **Cambiar modo** (switch mode) | The same as a left click. |
+| **Colores al azar** (random colours) | Changes the bar's colours, for today only. Click it as often as you like; the ☆ saves them to your favourites. |
+| **Silenciar** (mute) | Mutes everything except the bar, [until tomorrow](#muting). |
 | **Configurar** (settings) | Opens the settings window. |
+| **Hoy trabajo** (today I work) | − and + change today's hours in half-hour steps. With **otra…** (other) you can enter any duration. |
+| **Recordar** (remind me) | A one-line [reminder](#reminders): `13:00 Meeting` or `20m Call`, and Enter. |
 | **Mis gastos** (my expenses) and **Recordatorios** (reminders) | Open that settings page. |
-| **Hoy trabajo…** (today I work…) | Different hours, for today only. |
-| **🎲 Otros colores para hoy** (other colours for today) | Changes the bar's colours for random ones. |
-| **Guardar estos colores en favoritos** (save to favourites) | Saves the style of today's random colours. |
-| **Probar celebración** (test celebration) | Plays the chosen celebration, so you can see it without waiting. |
-| **Silenciar avisos hoy** (mute bubbles today) | Silences bubbles until tomorrow. |
-| **Deshacer descanso automático** (undo automatic break) | Turns the last break marked for inactivity back into work. |
-| **Terminar** (finish) | Closes the app and deletes the day's progress. |
+| **Terminar** (finish) | Asks first, closes the app and deletes the day's progress. |
+| **Empezar ahora** (start now) | Only with no workday in progress. Starts one there and then. |
+| **Deshacer descanso automático** (undo automatic break) | Only when there is one. Turns the last break marked for inactivity back into work. |
+
+It closes with Esc, when you click elsewhere or with another right click. With the keyboard:
+Tab to move and Enter to press.
+
+### Muting
+
+**Silenciar** mutes **everything that appears on screen except the bar**: bubbles, reminders
+and the celebration. The tray icon carries a badge meanwhile.
+
+- It turns itself off at 5:00 or, if you work at night, when that workday ends. A restart
+  doesn't turn it off.
+- Reminders that come due, and saving errors, wait in the panel until you click **Visto**
+  (seen). When the silence ends, a bubble tells you which ones.
 
 > If you can't see the circle, click the `^` arrow on the taskbar: Windows hides
 > new icons there. Drag it out to keep it in view.
@@ -326,14 +340,15 @@ On the same page, each milestone has a type, a value and a message:
 
 ![The Recordatorios page, with made-up data](docs/img/recordatorios.png)
 
-Notices at a set time, in **Configurar → Recordatorios** or from the tray. Each one has a
+Notices at a set time, in **Configurar → Recordatorios**. For a quick one, type it in the
+[tray panel](#the-tray-icon): `13:00 Meeting` or `20m Call`. Each one has a
 name, a time, how many minutes before to tell you (several, if you like; `0` is right on
 time) and when it repeats: once, every day or on some days.
 
 - They appear in a **window above the bar** that doesn't go away by itself or steal the
   focus. **Vale** (OK) closes it and **En 5 min** (in 5 min) repeats it.
-- They **always** appear: over full-screen apps, during a break, with bubbles muted and
-  on days off. BarraJ has to be open.
+- They appear over full-screen apps, during a break and on days off. BarraJ has to be open.
+  If you have [muted](#muting) it, they wait in the panel.
 - If the computer was asleep, the last one due appears when you return. If it started
   more than an hour ago, a bubble tells you which one you missed.
 - A **mark on the bar** shows where each one falls if you work without stopping from now
@@ -463,8 +478,12 @@ No. While a menu is open the bar stays underneath, and it comes back on top less
 than half a second after the menu closes.
 
 **It's Saturday and BarraJ doesn't start.**
-That day has no hours in your schedule. If you are working, click its tray icon and
-then **Empezar jornada**.
+That day has no hours in your schedule. If you are working, right-click its tray
+icon and then **Empezar ahora** (start now).
+
+**A reminder didn't appear.**
+Check whether the tray icon carries the mute badge. If it does, the reminder is waiting in
+the panel.
 
 **I restarted the computer and the reminder I had open didn't come back.**
 One that has already appeared is not repeated. If it has more notices, the remaining ones
@@ -527,6 +546,7 @@ Everything stays on your computer, in `%APPDATA%\BarraJ\`:
 | `estado.json` | Today's progress | With *Terminar*, or when it closes by itself at the end of the day; it is no longer used the next day |
 | `recordatorios.json` | Your reminders | One-off ones, the next day |
 | `recordatorios_estado.json` | What has already been shown or postponed | Never, unless you delete it |
+| `silencio.json` | How long the silence lasts and what you haven't seen yet | Never, unless you delete it |
 | `gastos.json` | Your pay, expenses and goals | Never, unless you delete it |
 | `gastos_estado.json` | The month's hours, the draw and what you have saved for goals | Never, unless you delete it |
 
@@ -547,7 +567,8 @@ backup. You can delete it whenever you like.
 
 | Version | Date | Main changes |
 |---------|------|--------------|
-| **4.1.0** | 2026-12-22 | Hours for each day, reminders, clock-in margin, matching colours, logo · [notes](docs/notas-de-version/4.1.0.en.md) |
+| **4.2.0** | 2026-12-24 | Tray panel, full mute, quick reminder · [notes](docs/notas-de-version/4.2.0.en.md) |
+| 4.1.0 | 2026-12-22 | Hours for each day, reminders, clock-in margin, matching colours, logo · [notes](docs/notas-de-version/4.1.0.en.md) |
 | 4.0.0 | 2026-12-07 | New settings window, expenses and goals · [notes](docs/notas-de-version/4.0.0.en.md) |
 | 3.2.0 | 2026-12-07 | Fixed monitor, following the mouse or chained; calls are not breaks · [notes](docs/notas-de-version/3.2.0.en.md) |
 | 3.1.0 | 2026-12-07 | Random colours, favourites, 5-colour gradients, 8 themes and a generator · [notes](docs/notas-de-version/3.1.0.en.md) |

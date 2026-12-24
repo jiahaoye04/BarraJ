@@ -16,6 +16,42 @@ Las decisiones técnicas, en [`docs/NOTAS_TECNICAS.md`](docs/NOTAS_TECNICAS.md).
 
 ---
 
+## [4.2.0] — 2026-12-24 · «A mano»
+
+[Notas de la versión completas →](docs/notas-de-version/4.2.0.md)
+
+### Añadido
+
+- **Panel en la bandeja**, con el tema de la app: cuánto llevas, a qué hora sales y tres
+  botones grandes, *Colores al azar*, *Silenciar* y *Configurar*.
+- **Hoy trabajo** con − y +, de media en media hora.
+- **Recordatorio rápido**: «13:00 Reunión» o «20m Llamar», y Enter.
+- **Empezar ahora**, en el panel, cuando no hay jornada en marcha.
+- **Mientras estabas en silencio**: los recordatorios y los fallos al guardar que no se han
+  visto esperan en el panel hasta que pulsas *Visto*.
+- Una marca en el icono de la bandeja mientras BarraJ está en silencio.
+
+### Cambiado
+
+- ⚠️ **Silenciar** calla todo menos la barra: también los **recordatorios**, la
+  **celebración** y los avisos de lo que acabas de hacer. Lo que haya a la vista se cierra.
+- ⚠️ El clic derecho en el icono abre el panel. El menú de Windows queda de reserva, por si
+  el panel fallara.
+- **Terminar** pregunta antes, en el propio panel.
+- *Silenciar* también vale sin jornada en marcha, y dura hasta las 5:00 o hasta que acabe la
+  jornada de esa noche.
+- Los colores al azar enseñan la barra unos segundos si está escondida.
+
+### Corregido
+
+- Si la barra se queda colgada, *Terminar* la cierra igualmente a los 5 segundos.
+
+### Eliminado
+
+- *Probar celebración* de la bandeja: está en **Configurar → Celebración**.
+
+---
+
 ## [4.1.0] — 2026-12-22 · «A su hora»
 
 [Notas de la versión completas →](docs/notas-de-version/4.1.0.md)
@@ -387,6 +423,7 @@ Primera versión.
 - Tooltip con el tiempo restante.
 - Progreso del día guardado entre reinicios.
 
+[4.2.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v4.2.0
 [4.1.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v4.1.0
 [4.0.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v4.0.0
 [3.2.0]: https://github.com/jiahaoye04/BarraJ/releases/tag/v3.2.0

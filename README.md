@@ -4,7 +4,7 @@
 
 # BarraJ
 
-![Versión](https://img.shields.io/badge/versi%C3%B3n-4.1.0-2f81f7)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-4.2.0-2f81f7)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776ab)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows%2011-555555)
 ![Dependencias](https://img.shields.io/badge/dependencias-pystray%20%C2%B7%20pillow%20%C2%B7%20pywebview-2e8b57)
@@ -24,13 +24,13 @@ atraviesan.
 - Si quieres, te dice qué gasto estás pagando con cada hora.
 - Y al terminar, lo celebra.
 
-> ### 🆕 Novedades de la 4.1 · «A su hora»
+> ### 🆕 Novedades de la 4.2 · «A mano»
 >
-> Un **horario para cada día** de la semana, **recordatorios** que no se van solos,
-> **colores al azar** que combinan y **logo propio**.
+> Un **panel** en la bandeja con lo que más usas, un **silencio** que calla todo menos la
+> barra y **recordatorios en una línea**.
 >
-> [Leer las notas de la versión →](docs/notas-de-version/4.1.0.md) ·
-> [Novedades de la 4.0 →](docs/notas-de-version/4.0.0.md)
+> [Leer las notas de la versión →](docs/notas-de-version/4.2.0.md) ·
+> [Novedades de la 4.1 →](docs/notas-de-version/4.1.0.md)
 
 ---
 
@@ -65,7 +65,7 @@ del instalador oficial de [python.org](https://www.python.org/downloads/), y
 tres librerías:
 
 ```
-pip install pystray pillow pywebview
+pip install "pystray>=0.19.5,<0.20" pillow pywebview
 ```
 
 ---
@@ -134,20 +134,34 @@ Junto al reloj de Windows aparece un **círculo de color**: es el mando a
 distancia del programa. Mientras espera al día siguiente, es el logo.
 
 - **Clic izquierdo** → cambia entre **trabajo** y **descanso**.
-- **Clic derecho** → menú:
+- **Clic derecho** → abre el panel:
 
-| Opción | Qué hace |
+<img src="docs/img/panel.png" alt="El panel de la bandeja">
+
+| En el panel | Qué hace |
 |---|---|
-| **Cambiar modo** | Lo mismo que el clic izquierdo. |
+| **Colores al azar** | Cambia los colores de la barra, solo por hoy. Púlsalo las veces que quieras; la ☆ los guarda en favoritos. |
+| **Silenciar** | Calla todo menos la barra, [hasta mañana](#silenciar). |
 | **Configurar** | Abre la ventana de configuración. |
+| **Hoy trabajo** | − y + cambian la duración de hoy, de media en media hora. En **otra…** pones la que quieras. |
+| **Recordar** | Un [recordatorio](#recordatorios) en una línea: `13:00 Reunión` o `20m Llamar`, y Enter. |
 | **Mis gastos** y **Recordatorios** | Abren esa página de la configuración. |
-| **Hoy trabajo…** | Otra duración, solo para hoy. |
-| **🎲 Otros colores para hoy** | Cambia los colores de la barra por otros al azar. |
-| **Guardar estos colores en favoritos** | Guarda el estilo de los colores al azar de hoy. |
-| **Probar celebración** | Lanza la celebración elegida, para verla sin esperar. |
-| **Silenciar avisos hoy** | Calla las burbujas hasta mañana. |
-| **Deshacer descanso automático** | Devuelve a trabajo el último descanso marcado por inactividad. |
-| **Terminar** | Cierra el programa y borra el progreso del día. |
+| **Terminar** | Pregunta, cierra el programa y borra el progreso del día. |
+| **Empezar ahora** | Solo sin jornada en marcha. La empieza en ese momento. |
+| **Deshacer descanso automático** | Solo si lo hay. Devuelve a trabajo el último descanso marcado por inactividad. |
+
+Se cierra con Esc, al pulsar fuera o con otro clic derecho. Con el teclado: Tab para moverte
+y Enter para pulsar.
+
+### Silenciar
+
+Calla **todo lo que sale en pantalla menos la barra**: avisos, recordatorios y celebración.
+El icono de la bandeja lleva una marca mientras dura.
+
+- Se quita solo a las 5:00 o, si trabajas de noche, al acabar esa jornada. Reiniciar no lo
+  quita.
+- Los recordatorios que vencen, y los fallos al guardar, esperan en el panel hasta que pulsas
+  **Visto**. Al acabar el silencio, una burbuja te dice cuáles.
 
 > Si no ves el círculo, pulsa la flechita `^` de la barra de tareas: Windows
 > esconde ahí los iconos nuevos. Arrástralo fuera para tenerlo siempre a la
@@ -325,14 +339,15 @@ En la misma página, cada hito tiene tipo, valor y mensaje:
 
 ![La página Recordatorios, con datos inventados](docs/img/recordatorios.png)
 
-Avisos a una hora, en **Configurar → Recordatorios** o desde la bandeja. Cada uno tiene
+Avisos a una hora, en **Configurar → Recordatorios**. Para uno rápido, escríbelo en el
+[panel de la bandeja](#el-icono-de-la-bandeja): `13:00 Reunión` o `20m Llamar`. Cada uno tiene
 nombre, hora, minutos de antelación (varios, si quieres; `0` es a su hora) y cuándo se
 repite: una vez, cada día o algunos días.
 
 - Salen en una **ventana encima de la barra**, que no se va sola ni te quita el foco.
   **Vale** la cierra y **En 5 min** la repite.
-- Salen **siempre**: con algo a pantalla completa, en un descanso, con los avisos en
-  silencio y los días que no trabajas. BarraJ tiene que estar abierta.
+- Salen con algo a pantalla completa, en un descanso y los días que no trabajas. BarraJ tiene
+  que estar abierta. Si la has [silenciado](#silenciar), te esperan en el panel.
 - Si el equipo estaba suspendido, al volver sale el último que tocaba. Si empezó hace
   más de una hora, una burbuja te dice cuál te has perdido.
 - Una **marca en la barra** enseña dónde cae cada uno si trabajas sin parar desde ahora.
@@ -461,8 +476,11 @@ No. Mientras haya un menú abierto, se queda debajo, y al cerrarlo vuelve
 arriba en menos de medio segundo.
 
 **Es sábado y BarraJ no empieza.**
-Ese día no tiene horas en tu horario. Si trabajas, haz clic en su icono de la bandeja y
-pulsa **Empezar jornada**.
+Ese día no tiene horas en tu horario. Si trabajas, haz clic derecho en su icono de la bandeja
+y pulsa **Empezar ahora**.
+
+**No me ha salido un recordatorio.**
+Mira si el icono de la bandeja lleva la marca de silencio. Si es así, te espera en el panel.
 
 **He reiniciado el equipo y el recordatorio que tenía abierto no ha vuelto.**
 Lo ya avisado no se repite. Si tiene más antelaciones, saldrán las que falten.
@@ -525,6 +543,7 @@ Todo se queda en tu equipo, en `%APPDATA%\BarraJ\`:
 | `estado.json` | El progreso de hoy | Con *Terminar*, o al cerrarse sola al final del día; al día siguiente ya no se usa |
 | `recordatorios.json` | Tus recordatorios | Los de una vez, al día siguiente |
 | `recordatorios_estado.json` | Lo que ya se ha avisado o pospuesto | Nunca, salvo que lo borres tú |
+| `silencio.json` | Hasta cuándo dura el silencio y lo que queda por ver | Nunca, salvo que lo borres tú |
 | `gastos.json` | Tu sueldo, gastos y metas | Nunca, salvo que lo borres tú |
 | `gastos_estado.json` | Las horas del mes, el sorteo y lo ahorrado para las metas | Nunca, salvo que lo borres tú |
 
@@ -545,7 +564,8 @@ como respaldo. Puedes borrarla cuando quieras.
 
 | Versión | Fecha | Lo principal |
 |---------|-------|--------------|
-| **4.1.0** | 2026-12-22 | Horario por días, recordatorios, margen de fichaje, colores que combinan, logo · [notas](docs/notas-de-version/4.1.0.md) |
+| **4.2.0** | 2026-12-24 | Panel en la bandeja, silencio completo, recordatorio rápido · [notas](docs/notas-de-version/4.2.0.md) |
+| 4.1.0 | 2026-12-22 | Horario por días, recordatorios, margen de fichaje, colores que combinan, logo · [notas](docs/notas-de-version/4.1.0.md) |
 | 4.0.0 | 2026-12-07 | Ventana de configuración nueva, Mis gastos y metas · [notas](docs/notas-de-version/4.0.0.md) |
 | 3.2.0 | 2026-12-07 | Monitor fijo, siguiendo al ratón o en cadena; las llamadas no son descanso · [notas](docs/notas-de-version/3.2.0.md) |
 | 3.1.0 | 2026-12-07 | Colores al azar, favoritos, degradados de 5 colores, 8 temas y generador · [notas](docs/notas-de-version/3.1.0.md) |

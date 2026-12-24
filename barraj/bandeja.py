@@ -116,11 +116,15 @@ class Bandeja:
         self._mandar()
 
     def rect_icono(self) -> tuple[int, int, int, int] | None:
-        """Dónde está el icono o, si está escondido, la flecha que lo esconde."""
+        """
+        Dónde está el icono o, si está escondido, la flecha que lo esconde. pystray 0.19.5 quiere
+        numerarlo con `id(self)`, pero se equivoca de campo y se queda en 0: se prueban los dos.
+        """
         try:
-            return winapi.rect_icono(self.icono._hwnd, ctypes.c_uint32(id(self.icono)).value)
-        except (AttributeError, TypeError):
+            hwnd = self.icono._hwnd
+        except AttributeError:
             return None
+        return winapi.rect_icono(hwnd, 0) or winapi.rect_icono(hwnd, ctypes.c_uint32(id(self.icono)).value)
 
     # --------------------------------------------------------------------- menú
     def _menu(self) -> pystray.Menu:

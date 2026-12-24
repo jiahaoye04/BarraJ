@@ -9,6 +9,72 @@ Las entradas van de la más nueva a la más antigua.
 
 ---
 
+## 4.2.0 · 2026-12-24 — «A mano»
+
+### Silencio
+
+- `silencio.py`, sin Tk, con su propio fichero, `silencio.json`: el día en que se puso y lo
+  que ha quedado por ver. No va en `estado.json` porque también se silencia en espera, cuando
+  no hay jornada que guardar, y porque *Terminar* borra ese fichero.
+- El `silenciado` de la 4.1 se convierte al arrancar, con la fecha de su jornada.
+- «Mañana» es a las 5:00 (`HORA_MINIMA_AUTO`), que es cuando BarraJ considera que empieza un
+  día. Si la jornada en la que se puso sigue en marcha, dura lo que ella.
+- **Una sola puerta**, `puerta.Puerta.ensenar`: todo lo flotante se crea dentro.
+  `VentanaFlotante` lanza un error si se crea por fuera, y una prueba busca en el código que
+  nadie lo haga. Lo siguiente que se añada tiene que decidir si es `a_proposito`.
+- Quien quiere enseñar algo dice también qué hacer si no se le deja (`al_callar`). Así los
+  recordatorios y los fallos al guardar van a los pendientes, y lo demás se olvida.
+- Al acabar el silencio sale **una** burbuja, y espera a que haya alguien delante. Los
+  pendientes siguen en el panel hasta *Visto*. Si hay alguno, BarraJ no se cierra sola al
+  final de la jornada.
+- Sin celebración, el final hace lo mismo que con ella. Tampoco espera a que acabe la
+  pantalla completa: no hay nada que enseñar.
+- El destello de los hitos sigue: es de la barra.
+
+### Panel
+
+- Un `Toplevel` con un `Canvas`, que se reutiliza. `contenido.py`, sin Tk, dice qué toca
+  enseñar y `panel.py` lo dibuja entero cada vez que algo cambia. Con las piezas de Pillow
+  guardadas sale más barato que ir retocando, y no hay estados a medias.
+- Tiempos en Linux con xvfb, con la mediana y el peor caso: abrir, 5 y 7 ms; *Silenciar*,
+  5 y 8 ms; *Colores al azar*, 19 y 36 ms; el − y el + seguidos, 38 y 47 ms. La primera vez
+  tarda unos 30 ms, y por eso se prepara 1,5 s después de arrancar.
+- **Quién cierra el panel**: con el clic fuera no basta `<FocusOut>`, que Tk pierde si la
+  ventana no llegó a tener el foco. Se mira cada 40 ms si hay un botón apretado fuera o si ha
+  pasado a primer plano otra ventana.
+- El clic derecho que cierra el panel llega dos veces: al bajar se cierra por «clic fuera», y
+  al soltar pystray pide abrirlo. `RECIEN_CERRADO_S` evita que se vuelva a abrir.
+- Mientras está abierto, `winapi.menu_contextual_abierto()` dice que sí: la barra ya sabía no
+  ponerse encima de un menú.
+- Con Configurar abierto se esconde lo que también se cambia allí. Si no, al cancelar se
+  desharía lo hecho en el panel.
+- Todos los pares de texto y fondo del panel llegan a 4,5:1 en los temas incluidos y en 300
+  temas propios al azar (`tests/test_panel.py`).
+
+### Bandeja
+
+- pystray 0.19.5 abre su menú desde `_on_notify`, que apunta en `_message_handlers` al crear
+  el icono: sustituir el método no sirve, hay que cambiar la entrada de la tabla. Es interno,
+  así que la versión va acotada y, si no se encuentra, se queda el menú de Windows.
+- pystray 0.19.5 quiere dar a cada icono el número `id(self)`, pero lo pasa como `hID` y el
+  campo se llama `uID`: ctypes no protesta y queda en 0. Sin saberlo,
+  `Shell_NotifyIconGetRect` no lo encuentra y el panel sale junto al cursor.
+- pystray crea dos ventanas de la misma clase, la del icono y la del menú. Solo atiende en la
+  primera.
+- `root.after` desde otro hilo **se queda parado si Tk lo está**. El hilo de pystray no lo
+  llama: deja el recado en una cola y lo hace un mensajero. Así el icono sigue vivo aunque la
+  barra se cuelgue.
+- **Siempre se puede cerrar.** Si el panel falla, o Tk no contesta en 1,5 s, sale el menú de
+  Windows, uno u otro y nunca los dos. Su *Terminar* cierra a la fuerza a los 5 s si nadie lo
+  atiende.
+- La marca de silencio se dibuja encima del icono, sin tocar los píxeles del logo.
+
+### Pruebas
+
+@@PRUEBAS@@
+
+---
+
 ## 4.1.0 · 2026-12-22 — «A su hora»
 
 ### Horario
