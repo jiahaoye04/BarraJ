@@ -80,6 +80,8 @@ Las entradas van de la más nueva a la más antigua.
   espera, horas extra y silencio; el teclado entero; y las tres celebraciones, con y sin
   silencio.
 - Las esquinas redondeadas no salen en el equipo de Actions, que no tiene gráfica.
+- En Actions el icono está en el desplegable y Windows da la posición de la flecha: el panel
+  sale encima de ella.
 - Sin probar: el clic en el icono real, también desde el desplegable de iconos ocultos; el
   foco al pulsar fuera en un escritorio de diario; varios monitores con escalas distintas, y
   el escritorio remoto.
