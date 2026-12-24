@@ -32,6 +32,7 @@ from .horario import duracion_propuesta, minutos_de, sin_caducadas
 from .monitores import (
     Monitor, SeguidorRaton, ancho_total, bajo_cursor, donde_cae, elegir, redondear,
 )
+from .panel import Panel
 from .pintor import BRILLO_ANCHO, ESTELA_SALTO, PintorBarra, recortar_segmentos
 from .puerta import Puerta
 from .temas import (
@@ -61,6 +62,7 @@ INTERVALO_ANIMACION_MS = 33         # ~30 fps con brillo activo
 INTERVALO_MOVIMIENTO_MS = 50        # ~20 fps si solo se mueve el degradado
 INTERVALO_HOVER_MS = 100
 INTERVALO_TOPMOST_MS = 500
+PREPARAR_PANEL_MS = 1500            # con la barra ya puesta
 GUARDAR_CUENTAS_S = 60
 CERCA_MARCA = 8                     # px a cada lado de una marca en los que se cuenta cuál es
 INACTIVO_MIRAR_S = 30               # sin tocar nada este rato, se mira si hay una llamada
@@ -146,6 +148,7 @@ class BarraJ:
         self._proximo_brillo: float | None = None
 
         self.bandeja: Bandeja | None = None
+        self.panel: Panel | None = None
         self.burbujas = GestorBurbujas(self)
         self.avisador = Avisador(self)      # antes del diálogo: avisa también con él abierto
 
@@ -166,7 +169,9 @@ class BarraJ:
         self._actualizar_temas(forzar=True)
         self._construir_barra()
         self._construir_tooltip()
+        self.panel = Panel(self)
         self.bandeja = Bandeja(self)
+        self.root.after(PREPARAR_PANEL_MS, self.panel.preparar)
         self._aplicar_visibilidad()
         self._programar_asomo()
         self._sincronizar_hitos()
@@ -309,6 +314,10 @@ class BarraJ:
             self._avisar_fallo(tx("aviso.no_guardado"))
 
     # --------------------------------------------------------- configuración
+    @property
+    def ajustes_abiertos(self) -> bool:
+        return self._dialogo_abierto
+
     def pedir_configuracion(self, hora: datetime | None = None, pagina: str = "") -> bool:
         """
         Abre los ajustes y espera sin parar la barra. True si hay jornada al
@@ -399,10 +408,8 @@ class BarraJ:
         self.jornada.duracion_min = minutos
         self._jornada_cambiada()
         salida = self.ahora() + timedelta(seconds=max(0.0, self._trabajo_restante()))
-        self._avisar(
-            tx("aviso.duracion_hoy", duracion=formatear_hhmm(minutos), salida=salida.strftime("%H:%M")),
-            respetar=False,
-        )
+        self._confirmar(
+            tx("aviso.duracion_hoy", duracion=formatear_hhmm(minutos), salida=salida.strftime("%H:%M")))
 
     def _borrar_fechas_pasadas(self) -> None:
         """Las horas de otra fecha de hace más de dos meses ya no sirven de nada."""
@@ -498,6 +505,13 @@ class BarraJ:
         self._empezar_jornada(hora)
         texto = tx("aviso.empezada_margen", margen=margen) if margen else ""
         self._avisar(tx("aviso.empezada", hora=f"{hora.hour}:{hora:%M}", margen=texto))
+
+    def empezar_ahora(self) -> None:
+        """Desde el panel: como cuando empieza sola, pero porque se ha pedido."""
+        if not self.en_espera or self._dialogo_abierto:
+            return
+        hora = tiempo.hora_de_empezar(self.ahora(), winapi.hora_inicio_sesion())
+        self._empezar_jornada(self._con_margen(hora)[0])
 
     def _con_margen(self, hora: datetime) -> tuple[datetime, int]:
         """(hora de fichar, minutos que se han restado). Solo al empezar una jornada."""
@@ -638,6 +652,7 @@ class BarraJ:
         self._guardar_estado()
         self._aplicar_cambios_visuales()
         self._actualizar_menu()
+        self.asomar(SEGUNDOS_PERMANENCIA)       # si está escondida, que se vean
 
     def guardar_favorito(self) -> None:
         if not self.jornada.azar or self._dialogo_abierto:
@@ -647,7 +662,7 @@ class BarraJ:
             self.preferencias["favoritos"] = [*self.preferencias["favoritos"], receta][-FAVORITOS_MAX:]
             self.cfg["favoritos"] = copy.deepcopy(self.preferencias["favoritos"])
             self.comprobar_guardado(guardar_preferencias(self.preferencias))
-        self._avisar(tx("aviso.favorito"), respetar=False)
+        self._confirmar(tx("aviso.favorito"))
 
     def _estilo_render(self, modo: str) -> dict:
         return estilo_en_tema(self.estilo_actual(modo), self.tema_barra, self.cfg["atenuacion"])
@@ -829,14 +844,18 @@ class BarraJ:
             self.px_visible = p0 + (self.px_real - p0) * suavizar_salida(u)
         self.px_borde = int(round(self.px_visible))
 
+    def segmentos_a_la_vista(self) -> list:
+        """Hasta la punta que se ve, que con el avance por saltos va por detrás de la real."""
+        if self.px_borde < self.px_real:
+            return recortar_segmentos(self.segmentos, self.px_borde)
+        return self.segmentos
+
     def _pintar(self) -> int:
         """Pinta un frame y devuelve cuántos ms esperar hasta el siguiente."""
         ahora = time.monotonic()
         self._avanzar_salto(ahora)
         brillo = self._intensidad_brillo(ahora)
-        segmentos = self.segmentos
-        if self.px_borde < self.px_real:
-            segmentos = recortar_segmentos(segmentos, self.px_borde)
+        segmentos = self.segmentos_a_la_vista()
         estela = int(BRILLO_ANCHO * ESTELA_SALTO) if self._salto is not None else BRILLO_ANCHO
         fondo, n = fondo_barra(self.tema_barra), len(self.franjas)
         for i, franja in enumerate(self.franjas):
@@ -999,6 +1018,7 @@ class BarraJ:
             self._recargar_preferencias()
             self._actualizar_temas()
             self._vigilar_monitores()
+            self._refrescar_panel()
             if self.en_espera:
                 self._gestionar_espera(ahora)
                 return
@@ -1092,8 +1112,7 @@ class BarraJ:
         self._despertar_render()
         self._actualizar_icono()
         self._actualizar_menu()
-        self._avisar(tx("aviso.descanso_deshecho"),
-                     respetar=False)
+        self._confirmar(tx("aviso.descanso_deshecho"))
 
     def pantalla_ocupada(self) -> bool:
         """Para No molestar. El escritorio remoto, si así se ha elegido, es trabajo normal."""
@@ -1102,6 +1121,11 @@ class BarraJ:
     # ------------------------------------------------------------------ avisos
     def _avisar(self, texto: str, respetar: bool = True) -> None:
         self.burbujas.encolar(texto, respetar_no_molestar=respetar)
+
+    def _confirmar(self, texto: str) -> None:
+        """Lo que se acaba de hacer a mano. Con el panel abierto ya se ve en él."""
+        if not self._panel_abierto():
+            self._avisar(texto, respetar=False)
 
     def _avisar_fallo(self, texto: str) -> None:
         """Los fallos no se pierden: en silencio esperan en el panel."""
@@ -1137,7 +1161,7 @@ class BarraJ:
         self.silencio.quitar()
         self._guardar_silencio()
         lista = [silencio.texto_pendiente(p, self.ahora()) for p in self.silencio.pendientes if p["inicio"]]
-        if lista:
+        if lista and not self._panel_abierto():
             self._avisar(tx("aviso.tras_silencio", lista=recordatorios.enumerar(lista)))
         self._silencio_cambiado()
 
@@ -1156,6 +1180,7 @@ class BarraJ:
     def _silencio_cambiado(self) -> None:
         self._actualizar_icono()
         self._actualizar_menu()
+        self._refrescar_panel()
 
     def apuntar_citas(self, citas: list[recordatorios.Cita]) -> None:
         """Recordatorios que han vencido en silencio: esperan en el panel hasta que se ven."""
@@ -1167,6 +1192,14 @@ class BarraJ:
         if self.silencio.dar_por_vistos(claves):
             self._guardar_silencio()
             self._silencio_cambiado()
+
+    # ------------------------------------------------------------------- panel
+    def _panel_abierto(self) -> bool:
+        return self.panel is not None and self.panel.abierto
+
+    def _refrescar_panel(self) -> None:
+        if self.panel:
+            self.panel.refrescar()
 
     def _formatear_mensaje(self, mensaje: str) -> str:
         variantes = [v.strip() for v in mensaje.split("|") if v.strip()]
@@ -1248,6 +1281,10 @@ class BarraJ:
         datos["burbuja_real"] = rect_ventana(burbuja.hwnd)
         datos["burbuja_pedida"] = burbuja.geom
         self._diagnostico("burbuja", datos)
+
+    def diagnostico_panel(self, panel: Panel) -> None:
+        if self.diagnostico_activo:
+            self._diagnostico("panel", panel.datos())
 
     # ---------------------------------------------------------------- tooltip
     def _construir_tooltip(self) -> None:

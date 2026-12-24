@@ -260,7 +260,7 @@ class SinWindows(unittest.TestCase):
     def test_la_logica_no_importa_tk_ni_ctypes(self):
         import ast
         raiz = os.path.dirname(config.__file__)
-        for nombre in ("animacion", "color", "config", "desarrollo", "emojis", "estado", "formulario", "gastos", "horario", "icono", "migracion", "monitores", "pintor", "puerta", "recordatorios", "rutas", "silencio",
+        for nombre in ("animacion", "color", "config", "contenido", "desarrollo", "dibujo", "emojis", "estado", "formulario", "gastos", "horario", "icono", "migracion", "monitores", "pintor", "puerta", "recordatorios", "rutas", "silencio",
                        "temas", "textos", "tiempo", "version", "zigzag"):
             ruta = os.path.join(raiz, nombre + ".py")
             if not os.path.exists(ruta):

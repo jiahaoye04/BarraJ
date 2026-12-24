@@ -246,7 +246,8 @@ class LaBarra(ConCarpeta):
         if jornada:
             app.jornada.fijar_inicio(self.reloj.replace(hour=9, minute=0))
         app.silencio, app.puerta = SilencioGuardado(), Puerta(app)
-        app.bandeja, app._avisado_sin_guardar, app._dialogo_abierto = None, False, False
+        app.bandeja, app.panel = None, None
+        app._avisado_sin_guardar, app._dialogo_abierto = False, False
         app._celebracion_pendiente, app.franjas, app._dia_cerrado = False, [], None
         app.tema_ui, app.tooltip = "claro", mock.Mock()
         app.monitor_punta = lambda: SimpleNamespace(

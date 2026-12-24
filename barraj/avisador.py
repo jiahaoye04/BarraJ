@@ -9,7 +9,9 @@ from PIL import ImageTk
 from . import winapi
 from .color import mezclar
 from .monitores import Monitor, alto_px, redondear
-from .recordatorios import AgendaGuardada, Cita, apilar, fundir, texto_aviso, texto_perdidas
+from .recordatorios import (
+    AgendaGuardada, Cita, NoEntendido, apilar, fundir, leer_rapido, texto_apuntado, texto_aviso, texto_perdidas,
+)
 from .texto_color import pintar_texto, tiene_emojis
 from .textos import tx
 from .ventanas import VentanaFlotante, medir_texto, rect_redondeado
@@ -179,6 +181,19 @@ class Avisador:
         self.app.comprobar_guardado(self.agenda.cambiar(fundir(base, datos, self.agenda.datos), ahora))
         self._quitar_las_que_no_estan()
         self._actualizar(ahora)
+
+    def anadir(self, texto: str) -> str:
+        """
+        El recordatorio rápido del panel. Devuelve lo que se ha apuntado, para enseñarlo; si no
+        vale o no se puede guardar, NoEntendido.
+        """
+        ahora = self.app.ahora()
+        nuevo = leer_rapido(texto, ahora)
+        self._mirar(ahora)                  # lo que venciera justo ahora sale antes
+        if not self.agenda.anadir(nuevo):
+            raise NoEntendido(tx("rapido.sin_guardar"))
+        self.app.comprobar_guardado(self.agenda.guardar_estado(ahora))
+        return texto_apuntado(nuevo, ahora)
 
     # ------------------------------------------------------------- ventanas
     def _abrir(self, cita: Cita) -> None:

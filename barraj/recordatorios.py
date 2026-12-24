@@ -10,6 +10,8 @@ de pared, sin zona: un cambio de hora no mueve la reunión.
 
 import math
 import os
+import re
+import uuid
 from datetime import date, datetime, timedelta
 from typing import NamedTuple
 
@@ -72,6 +74,55 @@ def _recordatorio(valor) -> dict | None:
         "nombre": nombre, "hora": hora, "antelaciones": sorted(validas, reverse=True) or [0],
         "repite": repite, "fecha": fecha, "dias": dias, "activo": bool(valor.get("activo", True)),
     }
+
+
+class NoEntendido(ValueError):
+    """Lo escrito en el recordatorio rápido no vale. El mensaje es para el usuario."""
+
+
+_MIN = r"m(?:in(?:utos?)?)?\.?"
+_A_LAS = re.compile(r"(?:a\s+las?\s+)?(\d{1,2})[:.](\d{2})\s*h?(?!\w|:\d)", re.I)
+_DENTRO_DE = re.compile(
+    rf"(?:en\s+|dentro\s+de\s+)?(?:(\d+)\s*h(?:oras?)?(?:(\d+)(?:\s*{_MIN})?|\s*(\d+)\s*{_MIN})?|(\d+)\s*{_MIN})(?!\w)",
+    re.I)
+HORAS_SUELTAS_MAX = 8               # «2h Llamar» es dentro de 2 h; «15h Llamar» no está claro
+
+
+def leer_rapido(texto: str, ahora: datetime) -> dict:
+    """
+    Un recordatorio de una vez, a partir de «13:00 Reunión» o «20m Llamar». Una hora que ya ha
+    pasado es la de mañana. NoEntendido si no vale.
+    """
+    texto = " ".join(texto.split())
+    a_las, dentro_de = _A_LAS.match(texto), _DENTRO_DE.match(texto)
+    if a_las:
+        try:
+            h, m = map(int, leer_hora(f"{a_las[1]}:{a_las[2]}").split(":"))
+        except ValueError:
+            raise NoEntendido(tx("rapido.hora", valor=a_las[0])) from None
+        inicio = ahora.replace(hour=h, minute=m, second=0, microsecond=0)
+        if inicio <= ahora:
+            inicio += timedelta(days=1)
+    elif dentro_de:
+        horas, pegados, sueltos, solos = (int(g or 0) for g in dentro_de.groups())
+        minutos = horas * 60 + (pegados or sueltos or solos)
+        if horas > HORAS_SUELTAS_MAX and minutos == horas * 60 or not 0 < minutos <= ANTELACION_MAX:
+            raise NoEntendido(tx("rapido.no_entiendo"))
+        # Al minuto más cercano: los recordatorios no tienen segundos
+        inicio = (ahora + timedelta(minutes=minutos, seconds=30)).replace(second=0, microsecond=0)
+    else:
+        raise NoEntendido(tx("rapido.no_entiendo"))
+    nombre = texto[(a_las or dentro_de).end():].lstrip(" ,;:.-–·")
+    if not nombre:
+        raise NoEntendido(tx("rapido.sin_nombre"))
+    if len(nombre) > NOMBRE_MAX:
+        raise NoEntendido(tx("rapido.largo", maximo=NOMBRE_MAX))
+    # Las antelaciones de fábrica; si ya no queda ninguna por delante, que avise a su hora
+    llega = any(inicio - timedelta(minutes=a) > ahora for a in ANTELACIONES_DEF)
+    return _recordatorio({
+        "id": uuid.uuid4().hex, "nombre": nombre, "hora": f"{inicio:%H:%M}", "repite": "una",
+        "fecha": inicio.date().isoformat(), "antelaciones": ANTELACIONES_DEF if llega else [0],
+    })
 
 
 def normalizar(datos) -> dict:
@@ -222,6 +273,12 @@ def texto_proximo(r: dict, ahora: datetime) -> str:
     if cuando is None:
         return tx("recordatorio.no_avisara")
     return tx("recordatorio.proximo", dia=texto_dia(cuando.date(), ahora.date()), hora=hora_corta(cuando))
+
+
+def texto_apuntado(r: dict, ahora: datetime) -> str:
+    """«Apuntado: Reunión, hoy a las 13:00»."""
+    dia = texto_dia(date.fromisoformat(r["fecha"]), ahora.date())
+    return tx("rapido.apuntado", nombre=r["nombre"], dia=dia, hora=r["hora"].removeprefix("0"))
 
 
 def texto_marca(cita: Cita) -> str:
@@ -380,6 +437,17 @@ class AgendaGuardada(Agenda):
         """Lo que llega de los ajustes. False si no se ha podido guardar."""
         self.datos = normalizar(datos)
         return self.guardar_datos() and self.guardar_estado(ahora)
+
+    def anadir(self, r: dict) -> bool:
+        """Uno más. Si no se puede guardar no se queda a medias: False y todo como estaba."""
+        if self._vigia.sin_ver():
+            return False                    # otro programa lo tiene cogido: no se sabe qué hay dentro
+        antes = self.datos
+        self.datos = {**antes, "recordatorios": [*antes["recordatorios"], r]}
+        if self.guardar_datos():
+            return True
+        self.datos = antes
+        return False
 
     def guardar_datos(self) -> bool:
         """Lo que se haya escrito a mano y no se entienda no se pisa sin dejar copia."""

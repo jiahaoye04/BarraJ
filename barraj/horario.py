@@ -82,6 +82,21 @@ def duraciones_para_hoy(cfg: dict, actual: int) -> list[int]:
     return sorted({*range(4 * 60, 9 * 60, 60), *filter(None, cfg["horario"]), actual})
 
 
+PASO_MIN = 30                       # de «Hoy trabajo» en el panel
+
+
+def otra_duracion(actual: int, sentido: int, trabajado: float) -> int | None:
+    """
+    La media hora siguiente (sentido 1) o la anterior (-1). None si no la hay: bajar de lo ya
+    trabajado acabaría la jornada de golpe, y para eso está Terminar.
+    """
+    if sentido > 0:
+        nueva = (actual // PASO_MIN + 1) * PASO_MIN
+        return nueva if nueva <= DIA_MIN else None
+    nueva = (-(-actual // PASO_MIN) - 1) * PASO_MIN
+    return nueva if nueva > max(0, trabajado) else None
+
+
 # --------------------------------------------------------------------- textos
 def leer_horas(texto: str) -> int:
     """Minutos de «8:30»; vacío es 0. ValueError si no vale."""
