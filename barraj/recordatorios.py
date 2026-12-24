@@ -85,6 +85,11 @@ _A_LAS = re.compile(r"(?:a\s+las?\s+)?(\d{1,2})[:.](\d{2})\s*h?(?!\w|:\d)", re.I
 _DENTRO_DE = re.compile(
     rf"(?:en\s+|dentro\s+de\s+)?(?:(\d+)\s*h(?:oras?)?(?:(\d+)(?:\s*{_MIN})?|\s*(\d+)\s*{_MIN})?|(\d+)\s*{_MIN})(?!\w)",
     re.I)
+# Lo que cambia la hora que va delante: «13:00 mañana Dentista», «1 h y media Pan»
+_MAS_HORA = re.compile(
+    r"(?:(?:pasado\s+)?mañana|hoy|[ap]\s?\.?\s?m\b\.?|y\s+(?:media|cuarto|pico|\d+)|menos\s+(?:cuarto|\d+)"
+    r"|(?:de|por)\s+la\s+(?:mañana|tarde|noche|madrugada)|(?:el\s+)?(?:lunes|martes|miércoles|jueves|viernes|sábado|domingo))"
+    r"(?!\w)", re.I)
 HORAS_SUELTAS_MAX = 8               # «2h Llamar» es dentro de 2 h; «15h Llamar» no está claro
 
 
@@ -115,6 +120,8 @@ def leer_rapido(texto: str, ahora: datetime) -> dict:
     nombre = texto[(a_las or dentro_de).end():].lstrip(" ,;:.-–·")
     if not nombre:
         raise NoEntendido(tx("rapido.sin_nombre"))
+    if _MAS_HORA.match(nombre):
+        raise NoEntendido(tx("rapido.solo_hora"))
     if len(nombre) > NOMBRE_MAX:
         raise NoEntendido(tx("rapido.largo", maximo=NOMBRE_MAX))
     # Las antelaciones de fábrica; si ya no queda ninguna por delante, que avise a su hora

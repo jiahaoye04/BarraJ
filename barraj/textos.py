@@ -522,6 +522,10 @@ ES = {
     "rapido.apuntado": "Apuntado: {nombre}, {dia} a las {hora}.",
     "rapido.no_entiendo": "No lo entiendo. Escribe algo como «13:00 Reunión» o «20m Llamar».",
     "rapido.hora": "«{valor}» no es una hora. Usa algo como 13:00.",
+    "rapido.solo_hora": (
+        "Aquí solo entiendo la hora: «13:00 Reunión» o «20m Llamar». Para otro día, en "
+        "Recordatorios."
+    ),
     "rapido.sin_nombre": "Falta de qué te aviso. Por ejemplo, «13:00 Reunión».",
     "rapido.largo": "Es muy largo: caben {maximo} letras.",
     "rapido.sin_guardar": "No he podido guardarlo. Prueba otra vez en un momento.",

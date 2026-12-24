@@ -262,9 +262,14 @@ class Panel:
         suelo = 0 if self.app.en_espera else alto_px(self.app.altura, self._monitor)
         libre = self._monitor.trabajo[3] - self._monitor.trabajo[1] - suelo - 2 * self._px(SEPARACION)
         alto = self._contenido(c, tira)
-        while alto > libre and len(c.pendientes) > 1:   # en una pantalla baja, Terminar no se queda fuera
+        # En una pantalla baja, Terminar no se queda fuera: antes se quita lo que menos falta hace
+        while alto > libre and len(c.pendientes) > 1:
             c = contenido(self.app, len(c.pendientes) - 1)
             alto = self._contenido(c, tira)
+        if alto > libre:
+            alto = self._contenido(c, tira, pista=False)
+        if alto > libre and self._confirmar_desde is not None:
+            alto = self._contenido(c, tira, solo_pregunta=True)
         ancho = self._px(ANCHO)
         x, y = colocar_junto(self._ancla, (ancho, alto), self._monitor.trabajo, self._px(SEPARACION), suelo)
         self.rect = (x, y, x + ancho, y + alto)
@@ -275,7 +280,7 @@ class Panel:
         if self.abierto:
             self.app.diagnostico_panel(self)
 
-    def _contenido(self, c: Contenido, tira: Image.Image | None) -> int:
+    def _contenido(self, c: Contenido, tira: Image.Image | None, pista=True, solo_pregunta=False) -> int:
         """Pinta todo de arriba abajo y devuelve el alto."""
         self._zonas = {}
         self.lienzo.delete("p")
@@ -288,6 +293,8 @@ class Panel:
             foto = self._tira = ImageTk.PhotoImage(dibujo.redondear_tira(tira, t["fondo"]))
             self.lienzo.create_image(x, y, anchor="nw", tags="p", image=foto)
             y += tira.height + px(13)
+        if solo_pregunta:
+            return self._terminar(c, x, y, ancho)
         if c.deshacer:
             self._boton("deshacer", x, y, ancho, tx("panel.deshacer"), app.deshacer_descanso_auto, "deshacer")
             y += px(BOTON_ALTO + HUECO)
@@ -296,7 +303,7 @@ class Panel:
         if c.empezar:
             self._boton("empezar", x, y, ancho, tx("panel.empezar"), app.empezar_ahora, "empezar", True, 38)
             y += px(38 + HUECO)
-        y = self._teselas(c, x, y, ancho)
+        y = self._teselas(c, x, y, ancho, pista)
         y = self._raya(x, y, ancho)
         if c.duracion:
             y = self._hoy_trabajo(c, x, y, ancho)
@@ -312,7 +319,7 @@ class Panel:
         self.lienzo.create_line(x, y, x + ancho, y, fill=self._t["borde"], tags="p")
         return y + self._px(12)
 
-    def _teselas(self, c: Contenido, x, y, ancho) -> int:
+    def _teselas(self, c: Contenido, x, y, ancho, con_pista: bool) -> int:
         """Lo que más se usa, en grande."""
         px, t = self._px, self._t
         teselas = [
@@ -340,6 +347,8 @@ class Panel:
                            self.app.guardar_favorito, t["boton"], t["boton"], t["borde"])
                 self._icono("estrella_llena" if c.favorito else "estrella",
                             tx1 + lado - lado_e // 2 - px(3), y + px(3) + lado_e // 2, 18, t["texto"])
+        if not con_pista:
+            return y + alto + px(10)
         y += alto + px(7)
         pista = tx("panel.pista_en_silencio" if c.silencio else "panel.pista_silenciar")
         return y + self._letrero(x, y, pista, t["texto_tenue"], LETRA_PEQUENA, ancho=ancho) + px(10)

@@ -1,6 +1,7 @@
 """El panel de la bandeja: qué enseña, dónde sale, y que nunca falte forma de cerrar BarraJ."""
 
 import colorsys
+import itertools
 import random
 import time
 import unittest
@@ -8,17 +9,21 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
+from PIL import Image
+
 from barraj import config, recordatorios as rec, rutas, temas
 from barraj.color import contraste
 from barraj.contenido import PENDIENTES_MAX, contenido
 from barraj.estado import Jornada
 from barraj.horario import otra_duracion
-from barraj.monitores import colocar_junto
+from barraj.monitores import Monitor, colocar_junto
 from barraj.recordatorios import NoEntendido, leer_rapido
 from barraj.silencio import Silencio
+from barraj.textos import tx
 from tests.test_estado import ConCarpeta, ocupado
 
 try:                                    # pystray y el panel necesitan un escritorio
+    import tkinter as tk
     from barraj import bandeja, panel
 except Exception:
     bandeja = panel = None
@@ -132,6 +137,9 @@ class Colocacion(unittest.TestCase):
         # Si encima no cabe, debajo
         self.assertEqual(self.colocar((1700, 100, 1724, 124), (0, 0, 1920, 1032))[1], 136)
 
+    def test_si_no_cabe_se_ve_lo_de_abajo(self):
+        self.assertEqual(colocar_junto((900, 310, 924, 334), self.TAMANO, (0, 0, 1000, 300), 12)[1], 300 - 12 - 400)
+
     def test_no_tapa_la_barra(self):
         self.assertEqual(self.colocar((1700, 1040, 1724, 1064), (0, 0, 1920, 1032), suelo=8)[1], 612)
 
@@ -164,6 +172,9 @@ class Rapido(unittest.TestCase):
             ("15h Reunión", "No lo entiendo"), ("13 Reunión", "No lo entiendo"), ("0m Pan", "No lo entiendo"),
             ("20mañana", "No lo entiendo"), ("99999m Pan", "No lo entiendo"),
             ("25:00 Reunión", "no es una hora"), ("13:75 Reunión", "no es una hora"),
+            ("13:00 mañana Dentista", "solo entiendo la hora"), ("8:00 pm Cena", "solo entiendo la hora"),
+            ("8:00 p. m. Cena", "solo entiendo la hora"), ("1 h y media Pan", "solo entiendo la hora"),
+            ("5:00 de la tarde Pan", "solo entiendo la hora"), ("13:00 el lunes Pan", "solo entiendo la hora"),
             ("13:00", "Falta"), ("20m  ", "Falta"), ("13:00 " + "a" * (rec.NOMBRE_MAX + 1), "largo"),
         ):
             with self.assertRaises(NoEntendido, msg=texto) as error:
@@ -174,6 +185,8 @@ class Rapido(unittest.TestCase):
         self.assertEqual(self.leer("13:00 2 cafés")[1], "2 cafés")
         self.assertEqual(self.leer("20m 13:00 Reunión")[1], "13:00 Reunión")
         self.assertEqual(self.leer("2h 5 cafés"), ("11 13:15", "5 cafés"))
+        for nombre in ("Hoyos", "Pmbok", "De la Fuente", "Y si llamo", "Amparo", "Menos café", "Lunestas"):
+            self.assertEqual(self.leer(f"13:00 {nombre}")[1], nombre)
 
     def test_siempre_avisa(self):
         """Con cualquier rato, algún aviso queda por delante y sale a tiempo."""
@@ -243,6 +256,43 @@ class Contraste(unittest.TestCase):
             self.comprobar("propio")
 
 
+@unittest.skipIf(panel is None, "necesita un escritorio")
+class PantallasBajas(unittest.TestCase):
+    """Terminar y su confirmación, siempre a la vista."""
+
+    def setUp(self):
+        try:
+            self.root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("no hay pantalla")
+        self.root.withdraw()
+        self.addCleanup(self.root.destroy)
+        self.app = Contenido.app(self, h(14), root=self.root, tema_ui="oscuro", altura=8, bandeja=None,
+                                 **dict.fromkeys(("alternar_silencio", "tirar_dado", "deshacer_descanso_auto")))
+        self.panel = panel.Panel(self.app)
+        self.panel._mini_barra = lambda: Image.new("RGB", (100, self.panel._px(panel.MINI_ALTO)))
+
+    def test_terminar_se_ve(self):
+        auto = ((h(10), "descanso"), 0)
+        for ancho, alto, escala in ((1366, 768, 1), (1366, 768, 1.25), (1366, 768, 1.5), (1920, 1080, 1.5),
+                                    (1920, 1080, 1.75), (1920, 1080, 2)):
+            tareas = alto - round(48 * escala)
+            self.panel._monitor = Monitor("1", (0, 0, ancho, alto), (0, 0, ancho, tareas), round(96 * escala), True)
+            self.panel._ancla = (ancho - 300, tareas + 10, ancho - 276, tareas + 34)
+            for pendientes, descanso, mensaje, confirmar in itertools.product((0, 1, 7), (None, auto), (False, True), (False, True)):
+                self.app.silencio.pendientes = [
+                    {"clave": str(i), "texto": "Reunión " + "larga " * 8, "inicio": h(11, i)} for i in range(pendientes)]
+                self.app.jornada.descanso_auto = descanso
+                self.panel._mensaje = (tx("rapido.no_entiendo"), True) if mensaje else ("", False)
+                self.panel._confirmar_desde = 0.0 if confirmar else None
+                self.panel._dibujar()
+                for boton in ("cancelar", "confirmar") if confirmar else ("terminar",):
+                    _, arriba, _, abajo = self.panel._zonas[boton].rect
+                    with self.subTest(pantalla=(ancho, alto, escala), pendientes=pendientes, boton=boton):
+                        self.assertGreaterEqual(self.panel.rect[1] + arriba, 0)
+                        self.assertLessEqual(self.panel.rect[1] + abajo, tareas)
+
+
 @unittest.skipIf(bandeja is None, "necesita pystray y un escritorio")
 class ClicDerecho(unittest.TestCase):
     """El panel o el menú de Windows: uno de los dos, siempre, y solo uno."""
@@ -282,6 +332,11 @@ class ClicDerecho(unittest.TestCase):
         self.panel.fallido = True
         self.clic()
         self.assertEqual(self.nativo, [bandeja.WM_RBUTTONUP] * 2)
+
+    def test_si_el_panel_no_se_ha_podido_crear_sale_el_menu(self):
+        self.b.app.panel = None
+        self.clic()
+        self.assertEqual((self.nativo, self.tk), ([bandeja.WM_RBUTTONDOWN, bandeja.WM_RBUTTONUP], []))
 
     def test_si_tk_no_contesta_sale_el_menu_y_el_panel_ya_no(self):
         self.clic()

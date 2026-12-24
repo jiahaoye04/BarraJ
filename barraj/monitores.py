@@ -123,7 +123,7 @@ def colocar_junto(ancla: Rect, tamano: tuple[int, int], trabajo: Rect, hueco: in
     else:                                   # arriba
         y = a_abajo + hueco
     x = max(izq + hueco, min(der - ancho - hueco, x))
-    y = max(arriba + hueco, min(abajo - alto - hueco, y))
+    y = min(abajo - alto - hueco, max(arriba + hueco, y))   # si no cabe, que lo de abajo se vea
     return redondear(x), redondear(y)
 
 
