@@ -535,6 +535,7 @@ def el_panel_hace_lo_que_dice(orden: list[str], capturas: str) -> None:
         panel.abrir()
         pulsar(300, 300)
         panel.esperar_cerrado("un clic fuera")
+        time.sleep(.5)                      # justo después, un clic derecho es el mismo que cierra
 
         for zona in ("configurar", "otra", "gastos", "recordatorios"):
             panel.abrir()
@@ -585,6 +586,27 @@ def en_espera_se_empieza_desde_el_panel(orden: list[str], capturas: str) -> None
             raise Fallo("BarraJ ha fallado")
 
 
+def se_encuentra_el_icono(_orden: list[str], _capturas: str) -> None:
+    """El panel sale junto a él: un icono como el de BarraJ, visto por winapi."""
+    import pystray
+    from barraj import winapi
+
+    icono = pystray.Icon("prueba", Image.new("RGB", (16, 16), ROJO), "prueba")
+    icono.run_detached()
+    try:
+        time.sleep(2)
+        rect = winapi.rect_icono(icono._hwnd, id(icono) & 0xFFFFFFFF)
+        print("  icono de prueba en", rect)
+        if not rect:
+            datos = winapi.NOTIFYICONIDENTIFIER(hWnd=icono._hwnd, uID=id(icono) & 0xFFFFFFFF)
+            datos.cbSize = ctypes.sizeof(datos)
+            r = wintypes.RECT()
+            codigo = ctypes.windll.shell32.Shell_NotifyIconGetRect(ctypes.byref(datos), ctypes.byref(r))
+            raise Fallo(f"no se encuentra: {codigo & 0xFFFFFFFF:#x} {r.left, r.top, r.right, r.bottom}")
+    finally:
+        icono.stop()
+
+
 def siempre_se_puede_cerrar(orden: list[str], capturas: str) -> None:
     """Con el panel roto y con Tk colgado, sale el menú de Windows y su Terminar funciona."""
     if len(orden) == 1:
@@ -623,7 +645,7 @@ def main() -> None:
     fallos = 0
     pruebas = (la_barra_se_ve, los_ajustes_ocupados_no_se_pierden, la_ventana_se_abre, el_recordatorio_avisa,
                el_escritorio_remoto_es_trabajo, el_panel_hace_lo_que_dice, en_espera_se_empieza_desde_el_panel,
-               siempre_se_puede_cerrar)
+               siempre_se_puede_cerrar, se_encuentra_el_icono)
     for prueba in pruebas:
         try:
             prueba(orden, capturas)
